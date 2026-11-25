@@ -99,6 +99,12 @@ def candidate_steps(env, clean: Episode, kind: str, agent: int, lo: int, hi: int
         actionable = (s["alerts"][lo:hi, agent] & mask[BLUE_REMOVE_START + slots].astype(bool)).any(-1)
         responds = np.isin(s["a_type"][lo:hi, agent], [BLUE_TYPES.index("remove"), BLUE_TYPES.index("restore")])
         ok = free & actionable & responds
+        # keep only responses that lowered red's access in the clean episode
+        steps = lo + np.nonzero(ok)[0]
+        target = s["target"][steps, agent]
+        before = np.where(steps > 0, s["compromised"][np.maximum(steps - 1, 0), target], clean.first["compromised"][0][target])
+        after = s["compromised"][np.minimum(steps + 5, len(s["reward"]) - 1), target]
+        return steps[after < before]
     else:
         ok = free
     return lo + np.nonzero(ok)[0]
