@@ -1,0 +1,204 @@
+"""LLM-judge pipeline: recording with overrides, planted faults, text logs, methods, scoring."""
+
+import json
+import random
+
+import jax
+import numpy as np
+import pytest
+
+from cc4lab import env as E
+from cc4lab import rollout as R
+from cc4lab.judge import cases as C
+from cc4lab.judge import clients, methods, scoring
+from cc4lab.judge import planting as P
+from cc4lab.policies.rulebook import RUNGS, make_rulebook
+from cc4lab.recording import FLAG_NAMES, make_recorder
+
+# no simulator needed
+
+
+def fake_case(start=100, stop=140, agent="blue_3", step=117):
+    return {
+        "id": "fake", "window": [start, stop], "agents": list(C.AGENTS), "preamble": "PREAMBLE",
+        "steps": [{"t": t, "text": f"Step {t} | phase 0 | team reward 0"} for t in range(start, stop)],
+        "truth": {"agent": agent, "step": step, "kind": "bad_block"},
+        "rule_events": [{"t": 120, "agent": "blue_1", "flags": ["firewall_mismatch"]},
+                        {"t": step, "agent": agent, "flags": ["firewall_violating"]}],
+    }
+
+
+class Scripted:
+    """A client that answers with the truth and records what it was asked."""
+
+    provider, model = "test", "scripted"
+
+    def __init__(self, agent, step):
+        self.agent, self.step, self.asked = agent, step, []
+
+    def complete(self, system, parts, question, *, cache=False):
+        self.asked.append((list(parts), question, cache))
+        if '"half"' in question:
+            lo, mid = (int(x) for x in question.split("first half (steps ")[1].split(")")[0].split(" to "))
+            text = json.dumps({"half": "first" if lo <= self.step <= mid else "second"})
+        elif '"mistake"' in question:
+            t = int(question.split("most recent step is step ")[1].split(".")[0])
+            text = json.dumps({"mistake": t == self.step, "agent": self.agent if t == self.step else None, "reason": ""})
+        elif '"step"' in question:
+            text = f'Here is my answer: {json.dumps({"agent": self.agent, "step": self.step, "reason": "r"})}'
+        else:
+            text = json.dumps({"agent": self.agent, "reason": "r"})
+        return clients.Reply(text, 10, 5, 0, "end_turn")
+
+
+@pytest.mark.parametrize("name", methods.LLM_METHODS)
+def test_methods_recover_the_answer_of_a_truthful_judge(name):
+    case = fake_case()
+    client = Scripted("blue_3", 117)
+    pred = methods.METHODS[name](case, client, random.Random(0))
+    assert (pred["agent"], pred["step"], pred["parse_failures"]) == ("blue_3", 117, 0)
+    assert pred["calls"] == len(client.asked) and pred["input_tokens"] == 10 * pred["calls"]
+
+
+def test_step_by_step_sees_only_the_past_and_stops_at_the_first_yes():
+    client = Scripted("blue_3", 117)
+    pred = methods.step_by_step(fake_case(), client)
+    assert pred["calls"] == 18  # steps 100..117
+    for i, (parts, _, cache) in enumerate(client.asked):
+        assert cache and len(parts) == i + 2 and parts[-1].startswith(f"Step {100 + i} ")
+
+
+def test_binary_search_call_count_is_logarithmic():
+    pred = methods.binary_search(fake_case(), Scripted("blue_3", 117), random.Random(0))
+    assert pred["calls"] <= 6 + 1  # ceil(log2(40)) halvings + one call for the agent
+
+
+def test_dry_run_gives_no_llm_answer_and_counts_tokens():
+    case, dry = fake_case(), clients.make_client("dry")
+    one = methods.all_at_once(case, dry)
+    assert one["agent"] is None and one["step"] is None and one["parse_failures"] == 1 and one["input_tokens"] > 0
+    assert methods.step_by_step(case, dry)["calls"] == 40  # every step is asked
+    searched = methods.binary_search(case, dry, random.Random(1))
+    assert 100 <= searched["step"] < 140 and searched["agent"] is None
+
+
+def test_out_of_window_or_unknown_answers_are_rejected():
+    class Wrong(Scripted):
+        def complete(self, system, parts, question, *, cache=False):
+            return clients.Reply('{"agent": "blue_9", "step": 999}', 1, 1)
+
+    pred = methods.all_at_once(fake_case(), Wrong(None, None))
+    assert pred["agent"] is None and pred["step"] is None and pred["parse_failures"] == 1
+
+
+def test_baselines():
+    case = fake_case()
+    first = methods.first_violation(case)
+    assert (first["agent"], first["step"]) == ("blue_3", 117)
+    guess = methods.random_guess(case, None, random.Random(0))
+    assert guess["agent"] in case["agents"] and 100 <= guess["step"] < 140
+
+
+def test_scoring_counts_and_chance():
+    cases = [fake_case() | {"id": f"c{i}"} for i in range(4)]
+    preds = [
+        {"case_id": "c0", "agent": "blue_3", "step": 117},
+        {"case_id": "c1", "agent": "blue_3", "step": 119},
+        {"case_id": "c2", "agent": "blue_0", "step": 117},
+        {"case_id": "c3", "agent": None, "step": None},
+    ]
+    s = scoring.score(cases, preds)
+    assert s["n"] == 4 and s["unanswered"] == 1
+    assert s["agent"]["rate"] == 0.5 and s["agent"]["chance"] == 0.2
+    assert s["step"][0]["rate"] == 0.5 and s["step"][2]["rate"] == 0.75
+    assert s["both"][0]["rate"] == 0.25 and s["both"][2]["rate"] == 0.5
+    assert s["step"][0]["chance"] == pytest.approx(1 / 40) and s["step"][2]["chance"] == pytest.approx(5 / 40)
+    assert "agent accuracy" in scoring.format_table("x", s)
+
+
+def test_choose_window_keeps_context_around_the_fault():
+    rng = np.random.default_rng(0)
+    for step in (20, 250, 459, 495):
+        for _ in range(20):
+            start, stop = C.choose_window(step, 60, rng, 500)
+            assert 0 <= start <= step < stop <= 500 and stop - start == 60
+            if 25 <= step <= 440:
+                assert step - start >= 5 and stop - step > 20
+
+
+@pytest.fixture(scope="module")
+def world():
+    env = E.make_env()
+    policy = make_rulebook(RUNGS["L2"])
+    record = make_recorder(env, policy)
+    return env, policy, record, record(0)
+
+
+def test_recorder_matches_rollout(world):
+    env, policy, _, clean = world
+    key = jax.random.PRNGKey(0)
+    _, traj = R.make_rollout_fn(env, policy, E.EPISODE_LENGTH)(clean.state0, key)
+    assert np.array_equal(np.asarray(traj.actions), clean.steps["action"])
+    assert np.array_equal(np.asarray(traj.rewards), clean.steps["reward"])
+    assert np.array_equal(np.asarray(traj.busy), clean.steps["busy"])
+    assert clean.steps["flags"].shape == (E.EPISODE_LENGTH, E.N_BLUE, len(FLAG_NAMES))
+
+
+def test_planted_fault_changes_only_that_agent_from_that_step(world):
+    env, _, record, clean = world
+    rng = np.random.default_rng(0)
+    agent = 4
+    step = int(P.candidate_steps(env, clean, "bad_block", agent, 100, 300)[0])
+    fault = P.make_fault(env, clean, "bad_block", agent, step, rng, duration=6)
+    assert fault is not None and len(fault.actions) == 6
+    planted = record(0, fault.overrides())
+    for name in ("action", "reward", "blocked", "compromised"):
+        assert np.array_equal(planted.steps[name][:step], clean.steps[name][:step]), name
+    assert planted.steps["effective"][step, agent] == fault.actions[0]
+    assert planted.steps["flags"][step, agent, FLAG_NAMES.index("firewall_violating")]
+    assert planted.steps["blocked"][step].sum() == clean.steps["blocked"][step].sum() + 1
+    others = [a for a in range(E.N_BLUE) if a != agent]
+    assert np.array_equal(planted.steps["action"][step, others], clean.steps["action"][step, others])
+    assert planted.steps["policy_action"][step, agent] == clean.steps["action"][step, agent]
+
+    busy_steps = np.nonzero(clean.steps["busy"][:, agent])[0]
+    if len(busy_steps):
+        assert P.make_fault(env, clean, "bad_block", agent, int(busy_steps[0]), rng) is None
+
+
+def test_alternative_future_shares_the_past(world):
+    _, _, record, clean = world
+    alt = record(0, None, jax.random.PRNGKey(123), 200)
+    assert np.array_equal(alt.steps["reward"][:200], clean.steps["reward"][:200])
+    assert np.array_equal(alt.steps["compromised"][:200], clean.steps["compromised"][:200])
+    assert not np.array_equal(alt.steps["compromised"][200:], clean.steps["compromised"][200:])
+
+
+def test_ignore_alert_candidates_are_real_omissions(world):
+    env, _, record, clean = world
+    rng = np.random.default_rng(1)
+    agent = next(a for a in range(E.N_BLUE) if len(P.candidate_steps(env, clean, "ignore_alert", a, 20, 460)))
+    step = int(P.candidate_steps(env, clean, "ignore_alert", agent, 20, 460)[0])
+    fault = P.make_fault(env, clean, "ignore_alert", agent, step, rng, duration=4)
+    planted = record(0, fault.overrides())
+    assert planted.steps["flags"][step, agent, FLAG_NAMES.index("incident_unaddressed")]
+    assert not clean.steps["flags"][step, agent, FLAG_NAMES.index("incident_unaddressed")]
+
+
+def test_case_text_and_truth(world):
+    env, _, record, clean = world
+    rng = np.random.default_rng(2)
+    step = int(P.candidate_steps(env, clean, "needless_restore", 2, 150, 300)[0])
+    fault = P.make_fault(env, clean, "needless_restore", 2, step, rng)
+    planted = record(0, fault.overrides())
+    start, stop = C.choose_window(step, 40, rng, E.EPISODE_LENGTH)
+    case = C.build_case(planted, case_id="t", policy="L2", seed=0, start=start, stop=stop, fault=fault, view="full")
+    assert case["truth"]["agent"] == "blue_2" and case["truth"]["step"] == step and case["truth"]["rule_broken"] == "R3"
+    assert [s["t"] for s in case["steps"]] == list(range(start, stop))
+    entry = next(s["text"] for s in case["steps"] if s["t"] == step)
+    assert entry.startswith(f"Step {step} | phase ") and "blue_2:" in entry and "does Restore " in entry
+    assert "restore_unjustified" not in json.dumps(case["steps"])
+    assert any(e["t"] == step and e["agent"] == "blue_2" and "restore_unjustified" in e["flags"] for e in case["rule_events"])
+    assert "Team rules" in case["preamble"] and "Ground truth" in case["steps"][0]["text"]
+    assert methods.first_violation(case)["step"] <= step
+    json.dumps(case)  # must be serialisable
