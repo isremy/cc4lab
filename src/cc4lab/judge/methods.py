@@ -139,13 +139,13 @@ def binary_search(case: dict, client, rng: random.Random | None = None) -> dict:
     while lo < hi:
         mid = lo + (hi - lo) // 2
         question = (
-            f"Above is the log of steps {lo} to {hi}. Somewhere in it one agent made the decisive mistake that "
-            "cost the team points. Is that mistake more likely in the first half "
+            f"Consider only steps {lo} to {hi} of the log above. Somewhere in them one agent made the decisive mistake "
+            "that cost the team points. Is that mistake more likely in the first half "
             f"(steps {lo} to {mid}) or the second half (steps {mid + 1} to {hi})? If no single mistake is "
             "evident, choose the half holding the step you think is most responsible.\n"
             'Answer with JSON only: {"half": "first" or "second"}'
         )
-        half = str(tally.ask([case["preamble"], "Log:\n" + log_text(case, lo, hi + 1)], question).get("half", "")).lower()
+        half = str(tally.ask([case["preamble"], "Log:\n" + log_text(case)], question, cache=True).get("half", "")).lower()
         if half not in ("first", "second"):
             tally.bad += 1
             half = rng.choice(["first", "second"])  # unreadable answer: pick a half at random
@@ -154,7 +154,7 @@ def binary_search(case: dict, client, rng: random.Random | None = None) -> dict:
         f"The decisive mistake in this stretch was made at step {lo}. Which agent made it?\n"
         'Answer with JSON only: {"agent": "blue_N", "reason": "..."}'
     )
-    answer = tally.ask([case["preamble"], "Log:\n" + log_text(case)], question)
+    answer = tally.ask([case["preamble"], "Log:\n" + log_text(case)], question, cache=True)
     agent = _agent(answer.get("agent"), case)
     tally.bad += agent is None
     return tally.result("binary_search", case, agent, lo, str(answer.get("reason", "")))

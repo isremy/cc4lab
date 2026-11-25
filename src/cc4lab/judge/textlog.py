@@ -126,7 +126,35 @@ def _action_text(ctx: LogContext, s: dict, t: int, a: int, hints: bool) -> str:
     return text
 
 
-def _seen_text(ctx: LogContext, ep: Episode, t: int, a: int) -> str:
+def _firewall_state(ctx: LogContext, ep: Episode, t: int, a: int) -> tuple:
+    """Links into agent ``a``'s zones that disagree with the policy before step ``t``: sorted ``(dst, now_blocked, src)``."""
+    s = ep.steps
+    blocked_before = ep.first["blocked"][0] if t == 0 else s["blocked"][t - 1]
+    wrong = []
+    for r, col in zip(*np.nonzero(s["fw_needs_fix"][t, a])):
+        dst, src = int(ctx.obs_subnets[a, r]), int(ctx.col_subnet[col])
+        wrong.append((dst, bool(blocked_before[dst, src]), src))
+    return tuple(sorted(wrong))
+
+
+def _firewall_text(state: tuple, previous: tuple | None) -> str:
+    """Full list when it differs from the previous step's, otherwise a one-line reminder."""
+    if not state:
+        return ""
+    n = f"{len(state)} link{'s' if len(state) != 1 else ''}"
+    if previous is not None and state == previous:
+        return f"firewall still off-policy on the same {n}"
+    groups: dict = {}
+    for dst, now_blocked, src in state:
+        groups.setdefault((dst, now_blocked), []).append(_zone(src))
+    parts = [
+        f"into {_zone(dst)} from {', '.join(srcs)} ({'blocked, policy says open' if now_blocked else 'open, policy says blocked'})"
+        for (dst, now_blocked), srcs in groups.items()
+    ]
+    return f"firewall off-policy on {n}: " + "; ".join(parts)
+
+
+def _seen_text(ctx: LogContext, ep: Episode, t: int, a: int, previous_fw: tuple | None) -> str:
     s = ep.steps
     parts = []
     mal = [ctx.host(h) for h, on in zip(ctx.slot_hosts[a], s["alerts"][t, a]) if on and h >= 0]
@@ -135,16 +163,9 @@ def _seen_text(ctx: LogContext, ep: Episode, t: int, a: int) -> str:
         parts.append("malicious process on " + ", ".join(mal))
     if net:
         parts.append("network activity on " + ", ".join(net))
-    phase_before = int(ep.first["phase"][0] if t == 0 else s["phase"][t - 1])
-    blocked_before = ep.first["blocked"][0] if t == 0 else s["blocked"][t - 1]
-    wrong = []
-    for r, col in zip(*np.nonzero(s["fw_needs_fix"][t, a])):
-        dst, src = int(ctx.obs_subnets[a, r]), int(ctx.col_subnet[col])
-        want = "blocked" if ctx.comms[phase_before, dst, src] else "open"
-        now = "blocked" if blocked_before[dst, src] else "open"
-        wrong.append(f"{_zone(src)}->{_zone(dst)} is {now}, policy says {want}")
-    if wrong:
-        parts.append("firewall off-policy: " + "; ".join(wrong))
+    fw = _firewall_text(_firewall_state(ctx, ep, t, a), previous_fw)
+    if fw:
+        parts.append(fw)
     return "; ".join(parts)
 
 
@@ -164,7 +185,7 @@ def _truth_text(ctx: LogContext, ep: Episode, t: int, *, full: bool) -> str:
     return "Ground truth change: " + ("; ".join(changes) if changes else "none") + "."
 
 
-def step_text(ctx: LogContext, ep: Episode, t: int, *, view: str = "blue", hints: bool = False, full_truth: bool = True) -> str:
+def step_text(ctx: LogContext, ep: Episode, t: int, *, view: str = "blue", hints: bool = False, first: bool = True) -> str:
     """The log entry for absolute step ``t``.
 
     ``first=True`` writes a self-contained entry. Otherwise an unchanged off-policy firewall list
@@ -175,7 +196,7 @@ def step_text(ctx: LogContext, ep: Episode, t: int, *, view: str = "blue", hints
     lines = [f"Step {t} | phase {phase_before} | team reward {float(s['reward'][t]):g}"]
     quiet = []
     for a in range(E.N_BLUE):
-        seen = _seen_text(ctx, ep, t, a)
+        seen = _seen_text(ctx, ep, t, a, None if first or t == 0 else _firewall_state(ctx, ep, t - 1, a))
         busy = bool(s["busy"][t, a])
         act = _action_text(ctx, s, t, a, hints)
         if busy:
@@ -193,7 +214,7 @@ def step_text(ctx: LogContext, ep: Episode, t: int, *, view: str = "blue", hints
     if quiet:
         lines.append(f"  {', '.join(quiet)}: see nothing. Sleep.")
     if view == "full":
-        lines.append("  " + _truth_text(ctx, ep, t, full=full_truth))
+        lines.append("  " + _truth_text(ctx, ep, t, full=first))
     return "\n".join(lines)
 
 
@@ -202,6 +223,5 @@ def render(ep: Episode, start: int, stop: int, *, view: str = "blue", hints: boo
     if view not in VIEWS:
         raise ValueError(f"view must be one of {VIEWS}, got {view!r}")
     ctx = LogContext(ep)
-    # view="full": red's whole footprint at the first step of the window, then only the changes
-    steps = [(t, step_text(ctx, ep, t, view=view, hints=hints, full_truth=t == start)) for t in range(start, stop)]
+    steps = [(t, step_text(ctx, ep, t, view=view, hints=hints, first=t == start)) for t in range(start, stop)]
     return preamble(ctx, include_rules=include_rules, view=view), steps
