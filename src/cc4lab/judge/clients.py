@@ -123,18 +123,25 @@ class OpenAIClient:
     """
 
     def __init__(self, model: str, *, effort: str | None = None, max_tokens: int = 16000,
-                 base_url: str | None = None, api_key: str | None = None, provider: str = "openai"):
+                 base_url: str | None = None, api_key: str | None = None, provider: str = "openai",
+                 thinking: bool | None = None):
         import openai
 
         self._openai = openai
-        self._client = openai.OpenAI(base_url=base_url, api_key=api_key, max_retries=5)
+        self._client = openai.OpenAI(base_url=base_url, api_key=api_key, max_retries=8, timeout=1800)
         self.provider, self.model, self.effort, self.max_tokens = provider, model, effort, max_tokens
+        self.thinking = thinking
         self._legacy = False
 
     def _create(self, messages):
+        kwargs = {}
+        if self.thinking is not None:
+            kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": bool(self.thinking)}}
         if self._legacy:
-            return self._client.chat.completions.create(model=self.model, max_tokens=self.max_tokens, messages=messages)
-        kwargs = {"reasoning_effort": self.effort} if self.effort else {}
+            return self._client.chat.completions.create(
+                model=self.model, max_tokens=self.max_tokens, messages=messages, **kwargs)
+        if self.effort:
+            kwargs["reasoning_effort"] = self.effort
         return self._client.chat.completions.create(
             model=self.model, max_completion_tokens=self.max_tokens, messages=messages, **kwargs)
 
@@ -158,7 +165,8 @@ class OpenAIClient:
         return Reply(text, usage.prompt_tokens, usage.completion_tokens, cached, choice.finish_reason or "")
 
 
-def make_client(provider: str, model: str | None = None, *, effort: str | None = None, region: str | None = None):
+def make_client(provider: str, model: str | None = None, *, effort: str | None = None, region: str | None = None,
+                thinking: bool | None = None):
     """Build the client for ``provider`` (one of ``PROVIDERS``)."""
     if provider == "dry":
         return DryRunClient()
@@ -172,12 +180,12 @@ def make_client(provider: str, model: str | None = None, *, effort: str | None =
             raise ValueError("bedrock needs an AWS region")
         return AnthropicClient(model, effort=effort, bedrock_region=region)
     if provider == "openai":
-        return OpenAIClient(model, effort=effort)
+        return OpenAIClient(model, effort=effort, thinking=thinking)
     if provider == "llmproxy":
         base_url, api_key = os.environ.get("LLMPROXY_BASE_URL"), os.environ.get("LLMPROXY_API_KEY")
         if not base_url or not api_key:
             raise ValueError("llmproxy needs the environment variables LLMPROXY_BASE_URL and LLMPROXY_API_KEY")
-        return OpenAIClient(model, effort=effort, base_url=base_url, api_key=api_key, provider="llmproxy")
+        return OpenAIClient(model, effort=effort, base_url=base_url, api_key=api_key, provider="llmproxy", thinking=thinking)
     raise ValueError(f"unknown provider {provider!r}; choose from {PROVIDERS}")
 
 

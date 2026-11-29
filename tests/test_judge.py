@@ -202,3 +202,8 @@ def test_case_text_and_truth(world):
     assert "Team rules" in case["preamble"] and "Ground truth" in case["steps"][0]["text"]
     assert methods.first_violation(case)["step"] <= step
     json.dumps(case)  # must be serialisable
+    for view in ("full", "blue"):
+        for rules in (True, False):
+            direct = C.build_case(planted, case_id="t", policy="L2", seed=0, start=start, stop=stop, fault=fault,
+                                  view=view, include_rules=rules)
+            assert C.with_view(case, view=view, include_rules=rules) == direct

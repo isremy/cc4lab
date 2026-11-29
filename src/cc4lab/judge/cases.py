@@ -99,3 +99,31 @@ def load_cases(path: Path) -> list[dict]:
 def log_text(case: dict, start: int | None = None, stop: int | None = None) -> str:
     """The step entries of ``case`` with ``start <= t < stop`` joined into one string."""
     return "\n".join(s["text"] for s in case["steps"] if (start is None or s["t"] >= start) and (stop is None or s["t"] < stop))
+
+
+def with_view(case: dict, *, view: str | None = None, include_rules: bool | None = None) -> dict:
+    """A copy of ``case`` shown differently: ``view="blue"`` drops red's ground truth, ``include_rules=False`` the team rules.
+
+    Start from a case built with ``view="full"`` and the rules. The text equals what ``build_case``
+    renders with those options. A case that carries ``textlog.RULES_TEXT_V1`` comes out with ``RULES_TEXT``.
+    """
+    from cc4lab.judge.textlog import RULES_TEXT  # imports JAX
+
+    out = dict(case)
+    pre, steps = case["preamble"], case["steps"]
+    if view is not None and view != case["view"]:
+        if (case["view"], view) != ("full", "blue"):
+            raise ValueError(f"cannot turn a {case['view']!r}-view case into {view!r}")
+        pre = pre.split("\n\nLines starting with 'Ground truth'")[0]
+        steps = [{"t": s["t"], "text": "\n".join(ln for ln in s["text"].split("\n") if not ln.startswith("  Ground truth"))}
+                 for s in steps]
+        out["view"] = view
+    if include_rules is not None and include_rules != case["include_rules"]:
+        if include_rules:
+            raise ValueError("cannot add the rules to a case built without them")
+        if "\n\n" + RULES_TEXT not in pre:
+            raise ValueError("rules text not found in the preamble")
+        pre = pre.replace("\n\n" + RULES_TEXT, "")
+        out["include_rules"] = False
+    out["preamble"], out["steps"] = pre, steps
+    return out

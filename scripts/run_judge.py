@@ -43,6 +43,8 @@ def main() -> None:
     ap.add_argument("--provider", default="dry", choices=clients.PROVIDERS, help="dry (default) calls no model")
     ap.add_argument("--model", help="model id (anthropic default: claude-opus-5-5; openai and llmproxy have no default)")
     ap.add_argument("--effort", help="thinking effort passed to the model (low, medium, high, ...); default: the model's own")
+    ap.add_argument("--no-thinking", action="store_true",
+                    help="openai/llmproxy: ask an open-weight reasoning model to answer without its thinking phase")
     ap.add_argument("--region", help="AWS region, for --provider bedrock")
     ap.add_argument("--max-cases", type=int, help="use only the first N cases")
     ap.add_argument("--workers", type=int, default=4, help="cases judged in parallel (default 4)")
@@ -54,10 +56,13 @@ def main() -> None:
         methods += list(LLM_METHODS) if m == "all" else list(BASELINES) if m == "baselines" else [m]
     methods = list(dict.fromkeys(methods))
     cases = [c for c in load_cases(args.cases) if "steps" in c][: args.max_cases]
-    client = clients.make_client(args.provider, args.model, effort=args.effort, region=args.region)
+    client = clients.make_client(args.provider, args.model, effort=args.effort, region=args.region,
+                                 thinking=False if args.no_thinking else None)
     tag = f"{args.cases.stem if args.cases.is_file() else args.cases.name}__{client.provider}__{client.model.replace('/', '_')}"
     if args.effort:
         tag += f"__{args.effort}"
+    if args.no_thinking:
+        tag += "__nothink"
     out = args.out or Path("results/judge/runs") / f"{tag}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
 
@@ -76,6 +81,7 @@ def main() -> None:
     def run(job):
         case, method = job
         pred = METHODS[method](case, client, random.Random(f"{case['id']}/{method}"))
+        pred["thinking"] = not args.no_thinking
         return pred | {"truth": case.get("truth") and {k: case["truth"][k] for k in ("agent", "step", "kind")}}
 
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool, out.open("a") as f:
