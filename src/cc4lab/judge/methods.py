@@ -33,7 +33,20 @@ SYSTEM = (
 VIOLATION_FLAGS = ("firewall_unaddressed", "firewall_violating", "incident_unaddressed", "restore_unjustified")
 
 
+_LOOSE = {
+    "agent": re.compile(r'"agent"\s*:\s*"?(blue_\d|null)'),
+    "step": re.compile(r'"step"\s*:\s*"?(-?\d+)'),
+    "mistake": re.compile(r'"mistake"\s*:\s*"?(true|false)', re.IGNORECASE),
+    "half": re.compile(r'"half"\s*:\s*"(first|second)"', re.IGNORECASE),
+    "reason": re.compile(r'"reason"\s*:\s*"(.*)', re.DOTALL),
+}
+
+
 def _find_json(text: str) -> dict:
+    """The first JSON object in ``text``; failing that, the answer fields read one by one.
+
+    The fallback covers replies whose ``reason`` breaks the JSON (unescaped quote, brace, line break).
+    """
     for match in re.finditer(r"\{.*?\}", text, re.DOTALL):
         try:
             value = json.loads(match.group(0))
@@ -41,7 +54,49 @@ def _find_json(text: str) -> dict:
             continue
         if isinstance(value, dict):
             return value
-    return {}
+    out = {}
+    for name, pattern in _LOOSE.items():
+        m = pattern.search(text)
+        if not m:
+            continue
+        v = m.group(1)
+        if name == "mistake":
+            out[name] = v.lower() == "true"
+        elif name == "step":
+            out[name] = int(v)
+        elif name == "agent":
+            out[name] = None if v == "null" else v
+        elif name == "half":
+            out[name] = v.lower()
+        else:
+            out[name] = v.rstrip().rstrip("`").rstrip().removesuffix("}").rstrip().removesuffix('"')
+    return out
+
+
+def reparse(pred: dict, case: dict) -> dict:
+    """Re-read a saved prediction's verdict from its raw replies with the current parser.
+
+    ``all_at_once`` and the last call of ``binary_search`` are read again; ``step_by_step`` takes the
+    first reply that says "mistake: true". The halves chosen in ``binary_search`` are not redone.
+    """
+    raw, method, out = pred.get("raw") or [], pred["method"], dict(pred)
+    if not raw or method not in LLM_METHODS:
+        return out
+    if method == "all_at_once":
+        answer = _find_json(raw[-1])
+        out["agent"], out["step"] = _agent(answer.get("agent"), case), _step(answer.get("step"), case)
+    elif method == "binary_search":
+        out["agent"] = _agent(_find_json(raw[-1]).get("agent"), case)
+    else:
+        out["agent"], out["step"] = None, None
+        for entry, text in zip(case["steps"], raw):
+            answer = _find_json(text)
+            if answer.get("mistake") is True:
+                out["agent"], out["step"] = _agent(answer.get("agent"), case), entry["t"]
+                break
+    if (out["agent"], out["step"]) != (pred["agent"], pred["step"]):
+        out["reason"] = str(_find_json(raw[-1] if method != "step_by_step" else text).get("reason", ""))
+    return out
 
 
 def _agent(value, case: dict) -> str | None:

@@ -91,6 +91,19 @@ def test_out_of_window_or_unknown_answers_are_rejected():
     assert pred["agent"] is None and pred["step"] is None and pred["parse_failures"] == 1
 
 
+def test_broken_json_is_still_read():
+    case = fake_case()
+    broken = '{\n"mistake": true,\n"agent": "blue_3",\n"reason": "it did "Allow a->b" {oops}\nnext line"}\n```'
+    assert methods._find_json(broken) == {"mistake": True, "agent": "blue_3", "reason": 'it did "Allow a->b" {oops}\nnext line'}
+    assert methods._find_json('{"agent": "blue_1", "step": 117, "reason": "bad "quote""}')["step"] == 117
+    ok = json.dumps({"mistake": False, "agent": None, "reason": ""})
+    old = {"method": "step_by_step", "agent": None, "step": None, "reason": "", "raw": [ok, ok, broken, ok]}
+    new = methods.reparse(old, case)
+    assert (new["agent"], new["step"]) == ("blue_3", 102)
+    old = {"method": "binary_search", "agent": None, "step": 117, "reason": "", "raw": ['{"half": "first"}', broken]}
+    assert methods.reparse(old, case)["agent"] == "blue_3" and methods.reparse(old, case)["step"] == 117
+
+
 def test_baselines():
     case = fake_case()
     first = methods.first_violation(case)
