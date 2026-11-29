@@ -41,7 +41,7 @@ def main() -> None:
     ap.add_argument("cases", type=Path, help="folder of case JSON files (from make_judge_cases.py), or one file")
     ap.add_argument("--method", action="append", required=True, choices=[*METHODS, "all", "baselines"])
     ap.add_argument("--provider", default="dry", choices=clients.PROVIDERS, help="dry (default) calls no model")
-    ap.add_argument("--model", help="model id (anthropic default: claude-opus-5-5; openai has no default)")
+    ap.add_argument("--model", help="model id (anthropic default: claude-opus-5-5; openai and llmproxy have no default)")
     ap.add_argument("--effort", help="thinking effort passed to the model (low, medium, high, ...); default: the model's own")
     ap.add_argument("--region", help="AWS region, for --provider bedrock")
     ap.add_argument("--max-cases", type=int, help="use only the first N cases")

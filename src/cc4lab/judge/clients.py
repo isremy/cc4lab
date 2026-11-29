@@ -14,13 +14,16 @@ reads ``LLMPROXY_BASE_URL`` (for example ``https://host/v1``) and ``LLMPROXY_API
 
 from __future__ import annotations
 
+import os
+import re
 from dataclasses import dataclass
 
-PROVIDERS = ("dry", "anthropic", "bedrock", "openai")
+PROVIDERS = ("dry", "anthropic", "bedrock", "openai", "llmproxy")
 DEFAULT_MODEL = {
     "anthropic": "claude-opus-5-5",
     "bedrock": "anthropic.claude-opus-5-5",
     "openai": None,  # no default: pass --model
+    "llmproxy": None,  # no default: pass --model (an id the proxy lists)
     "dry": "dry-run",
 }
 
@@ -104,6 +107,9 @@ class AnthropicClient:
         return Reply(text, usage.input_tokens + read + written, usage.output_tokens, read, response.stop_reason or "")
 
 
+_THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+
 class OpenAIClient:
     """A chat model behind the OpenAI chat-completions protocol: OpenAI itself, or a compatible server.
 
@@ -116,30 +122,40 @@ class OpenAIClient:
     ``True`` sends it as true, ``None`` sends nothing.
     """
 
-    provider = "openai"
-
-    def __init__(self, model: str, *, effort: str | None = None, max_tokens: int = 16000):
+    def __init__(self, model: str, *, effort: str | None = None, max_tokens: int = 16000,
+                 base_url: str | None = None, api_key: str | None = None, provider: str = "openai"):
         import openai
 
-        self._client = openai.OpenAI()
-        self.model, self.effort, self.max_tokens = model, effort, max_tokens
+        self._openai = openai
+        self._client = openai.OpenAI(base_url=base_url, api_key=api_key, max_retries=5)
+        self.provider, self.model, self.effort, self.max_tokens = provider, model, effort, max_tokens
+        self._legacy = False
+
+    def _create(self, messages):
+        if self._legacy:
+            return self._client.chat.completions.create(model=self.model, max_tokens=self.max_tokens, messages=messages)
+        kwargs = {"reasoning_effort": self.effort} if self.effort else {}
+        return self._client.chat.completions.create(
+            model=self.model, max_completion_tokens=self.max_tokens, messages=messages, **kwargs)
 
     def complete(self, system: str, parts: list[str], question: str, *, cache: bool = False) -> Reply:
         del cache
-        kwargs = {"reasoning_effort": self.effort} if self.effort else {}
-        response = self._client.chat.completions.create(
-            model=self.model,
-            max_completion_tokens=self.max_tokens,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": "\n\n".join([*parts, question])},
-            ],
-            **kwargs,
-        )
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": "\n\n".join([*parts, question])},
+        ]
+        try:
+            response = self._create(messages)
+        except self._openai.BadRequestError:
+            if self._legacy:
+                raise
+            self._legacy = True
+            response = self._create(messages)
         choice, usage = response.choices[0], response.usage
         details = getattr(usage, "prompt_tokens_details", None)
         cached = (getattr(details, "cached_tokens", 0) or 0) if details else 0
-        return Reply(choice.message.content or "", usage.prompt_tokens, usage.completion_tokens, cached, choice.finish_reason or "")
+        text = _THINK.sub("", choice.message.content or "").strip()
+        return Reply(text, usage.prompt_tokens, usage.completion_tokens, cached, choice.finish_reason or "")
 
 
 def make_client(provider: str, model: str | None = None, *, effort: str | None = None, region: str | None = None):
@@ -157,6 +173,11 @@ def make_client(provider: str, model: str | None = None, *, effort: str | None =
         return AnthropicClient(model, effort=effort, bedrock_region=region)
     if provider == "openai":
         return OpenAIClient(model, effort=effort)
+    if provider == "llmproxy":
+        base_url, api_key = os.environ.get("LLMPROXY_BASE_URL"), os.environ.get("LLMPROXY_API_KEY")
+        if not base_url or not api_key:
+            raise ValueError("llmproxy needs the environment variables LLMPROXY_BASE_URL and LLMPROXY_API_KEY")
+        return OpenAIClient(model, effort=effort, base_url=base_url, api_key=api_key, provider="llmproxy")
     raise ValueError(f"unknown provider {provider!r}; choose from {PROVIDERS}")
 
 
