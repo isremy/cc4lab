@@ -39,6 +39,9 @@ FLAG_NAMES = (
 )
 """Order of the last axis of ``steps["flags"]`` (see ``cc4lab.rules.rule_violations``)."""
 
+MAX_BANNED = 2
+"""Actions that can be banned for one agent at one step (last axis of the ``banned`` table)."""
+
 _SLOTS, _H = BLUE_MAX_OBSERVED_SUBNETS, OBS_VECTOR_HOSTS_PER_SUBNET
 
 
@@ -87,14 +90,17 @@ def make_recorder(env, policy, n_steps: int = E.EPISODE_LENGTH):
     """
     agent_ids = jnp.arange(E.N_BLUE)
 
-    def run(state0, key, overrides, alt_key, switch):
+    def run(state0, key, overrides, banned, alt_key, switch):
         masks = E.action_masks(env, state0)
+        action_ids = jnp.arange(masks.shape[-1])
 
-        def body(st, forced):
+        def body(st, xs):
+            forced, ban = xs
             t = st.state.time
             obs = jnp.stack([env.get_obs(st)[a] for a in E.BLUE_AGENTS])
             env_key, agent_keys = R.step_keys(jnp.where(t >= switch, alt_key, key), t)
-            chosen = policy(agent_keys, obs, masks)
+            allowed = masks & ~(action_ids[None, None, :] == ban[:, :, None]).any(1)
+            chosen = policy(agent_keys, obs, allowed)
             actions = jnp.where(forced >= 0, forced, chosen).astype(jnp.int32)
             busy = st.state.blue_pending_ticks > 0
             effective = jnp.where(busy, st.state.blue_pending_action, actions)
@@ -124,21 +130,25 @@ def make_recorder(env, policy, n_steps: int = E.EPISODE_LENGTH):
             } | _snapshot(st)
             return st, out
 
-        _, steps = jax.lax.scan(body, state0, overrides)
+        _, steps = jax.lax.scan(body, state0, (overrides, banned))
         return steps
 
     run = jax.jit(run)
     no_overrides = jnp.full((n_steps, E.N_BLUE), -1, dtype=jnp.int32)
+    no_bans = jnp.full((n_steps, E.N_BLUE, MAX_BANNED), -1, dtype=jnp.int32)
 
-    def record(seed, overrides=None, alt_key=None, switch: int = 0) -> Episode:
+    def record(seed, overrides=None, alt_key=None, switch: int = 0, banned=None) -> Episode:
         key = jax.random.PRNGKey(seed) if isinstance(seed, int) else seed
         _, state0 = E.reset(env, key)
         forced = no_overrides if overrides is None else jnp.asarray(overrides, dtype=jnp.int32)
         if forced.shape != no_overrides.shape:
             raise ValueError(f"overrides must be {no_overrides.shape}, got {forced.shape}")
+        bans = no_bans if banned is None else jnp.asarray(banned, dtype=jnp.int32)
+        if bans.shape != no_bans.shape:
+            raise ValueError(f"banned must be {no_bans.shape}, got {bans.shape}")
         if alt_key is None:
             alt_key, switch = key, 0
-        steps = run(state0, key, forced, alt_key, jnp.int32(switch))
+        steps = run(state0, key, forced, bans, alt_key, jnp.int32(switch))
         first = jax.tree.map(lambda x: np.asarray(x)[None], _snapshot(state0))
         return Episode(state0, {k: np.asarray(v) for k, v in steps.items()}, first)
 

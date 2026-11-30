@@ -55,7 +55,11 @@ def main() -> None:
     ap.add_argument("--per-seed", type=int, default=4, help="planted cases to keep per seed (default 4)")
     ap.add_argument("--kind", action="append", choices=P.KINDS, help="fault kinds to plant (repeatable; default all)")
     ap.add_argument("--window", type=int, default=60, help="steps of log given to the judge (default 60)")
-    ap.add_argument("--duration", type=int, default=10, help="steps the faulty agent stays off its policy (default 10)")
+    ap.add_argument("--duration", type=int, default=10, help="steps during which the faulty agent cannot undo its mistake (default 10)")
+    ap.add_argument("--duration-max", type=int, help="draw each fault's duration uniformly from --duration to this value (default: fixed)")
+    ap.add_argument("--style", default="policy", choices=P.STYLES,
+                    help="after the mistake: policy = the agent's own policy with the undo banned (default); "
+                         "sleep = forced Sleeps (older cases; leaks the answer, see cc4lab.judge.planting)")
     ap.add_argument("--horizon", type=int, default=100, help="steps after the fault over which harm is measured (default 100)")
     ap.add_argument("--futures", type=int, default=4, help="other random futures used to average the harm (default 4)")
     ap.add_argument("--min-harm", type=float, default=5.0, help="keep a fault only if it cost at least this many points (default 5)")
@@ -99,7 +103,8 @@ def main() -> None:
             kind = kinds[(kept + attempt) % len(kinds)]
             agent = int(rng.integers(E.N_BLUE))
             steps = P.candidate_steps(env, clean, kind, agent, 20, T - 40)
-            fault = P.make_fault(env, clean, kind, agent, int(rng.choice(steps)), rng, args.duration) if len(steps) else None
+            duration = int(rng.integers(args.duration, max(args.duration, args.duration_max or 0) + 1))
+            fault = P.make_fault(env, clean, kind, agent, int(rng.choice(steps)), rng, duration, args.style) if len(steps) else None
             if fault is None:
                 manifest["rejected"].append({"seed": seed, "kind": kind, "agent": agent, "step": None, "why": "cannot be planted"})
                 continue

@@ -104,12 +104,52 @@ def test_broken_json_is_still_read():
     assert methods.reparse(old, case)["agent"] == "blue_3" and methods.reparse(old, case)["step"] == 117
 
 
+def test_calibrated_judge_can_abstain_and_reports_confidence():
+    case = fake_case()
+
+    class Fixed:
+        provider, model = "test", "fixed"
+
+        def __init__(self, text):
+            self.text = text
+
+        def complete(self, system, parts, question, *, cache=False):
+            assert "agent null" in question and '"confidence"' in question
+            return clients.Reply(self.text, 10, 5, 0, "end_turn")
+
+    named = methods.all_at_once_calibrated(case, Fixed('{"agent": "blue_3", "step": 117, "confidence": 80, "reason": "r"}'))
+    assert (named["agent"], named["step"], named["confidence"], named["abstained"]) == ("blue_3", 117, 80.0, False)
+    none = methods.all_at_once_calibrated(case, Fixed('{"agent": null, "step": null, "confidence": 60, "reason": "nothing"}'))
+    assert (none["agent"], none["step"], none["abstained"], none["parse_failures"]) == (None, None, True, 0)
+    junk = methods.all_at_once_calibrated(case, Fixed("no idea"))
+    assert junk["abstained"] is False and junk["parse_failures"] == 1 and junk["confidence"] is None
+    assert methods.reparse(none, case)["abstained"] is True and methods.reparse(named, case)["confidence"] == 80.0
+
+
 def test_baselines():
     case = fake_case()
     first = methods.first_violation(case)
     assert (first["agent"], first["step"]) == ("blue_3", 117)
     guess = methods.random_guess(case, None, random.Random(0))
     assert guess["agent"] in case["agents"] and 100 <= guess["step"] < 140
+
+
+def test_longest_sleep_run_reads_the_log_text():
+    case = fake_case()
+    assert methods.longest_sleep_run(case)["agent"] is None
+    for entry in case["steps"]:
+        t, lines = entry["t"], []
+        lines.append("  blue_0, blue_1: see nothing. Sleep." if t in (105, 106) else "  blue_0, blue_1: see nothing. does Monitor.")
+        if t == 110:
+            lines.append("  blue_3: sees nothing. does Block a->b.")
+        elif 111 <= t <= 116:
+            lines.append("  blue_3: sees nothing. Sleep.")
+        elif t == 120:
+            lines.append("  blue_3: busy, still running Restore host_Sleep_1.")  # a busy agent is not asleep
+        entry["text"] += "\n" + "\n".join(lines)
+    assert sorted(methods.sleep_runs(case)) == [(2, "blue_0", 105), (2, "blue_1", 105), (6, "blue_3", 111)]
+    pick = methods.longest_sleep_run(case)
+    assert (pick["agent"], pick["step"]) == ("blue_3", 110)
 
 
 def test_scoring_counts_and_chance():
@@ -162,8 +202,8 @@ def test_planted_fault_changes_only_that_agent_from_that_step(world):
     rng = np.random.default_rng(0)
     agent = 4
     step = int(P.candidate_steps(env, clean, "bad_block", agent, 100, 300)[0])
-    fault = P.make_fault(env, clean, "bad_block", agent, step, rng, duration=6)
-    assert fault is not None and len(fault.actions) == 6
+    fault = P.make_fault(env, clean, "bad_block", agent, step, rng, duration=6, style="sleep")
+    assert fault is not None and len(fault.actions) == 6 and fault.banned == ()
     planted = record(0, fault.overrides())
     for name in ("action", "reward", "blocked", "compromised"):
         assert np.array_equal(planted.steps[name][:step], clean.steps[name][:step]), name
@@ -177,6 +217,26 @@ def test_planted_fault_changes_only_that_agent_from_that_step(world):
     busy_steps = np.nonzero(clean.steps["busy"][:, agent])[0]
     if len(busy_steps):
         assert P.make_fault(env, clean, "bad_block", agent, int(busy_steps[0]), rng) is None
+
+
+def test_policy_style_fault_forces_one_action_and_bans_only_the_undo(world):
+    env, _, record, clean = world
+    agent = 4
+    step = int(P.candidate_steps(env, clean, "bad_block", agent, 100, 300)[0])
+    fault = P.make_fault(env, clean, "bad_block", agent, step, np.random.default_rng(0), duration=6)
+    assert len(fault.actions) == 1 and len(fault.banned) == 1 and fault.hold == 6 and fault.length == 6
+    planted = P.replay(record, 0, fault)
+    assert np.array_equal(planted.steps["action"][:step], clean.steps["action"][:step])
+    assert planted.steps["effective"][step, agent] == fault.actions[0]
+    assert not np.isin(planted.steps["action"][step : step + 6, agent], fault.banned).any()
+    assert np.array_equal(planted.steps["action"][step + 1 :], planted.steps["policy_action"][step + 1 :])
+    # without the ban L2 undoes the Block at once
+    undone = P.replay(record, 0, P.Fault(fault.kind, agent, step, fault.actions))
+    assert undone.steps["action"][step + 1, agent] == fault.banned[0]
+    assert planted.steps["action"][step + 6, agent] == fault.banned[0]
+    assert np.array_equal(record(0, None, None, 0, P.Fault("bad_block", 0, 0, ()).bans()).steps["action"], clean.steps["action"])
+    harm = P.measure_harm(record, 0, fault, horizon=50, n_futures=0, clean=clean)
+    assert np.array_equal(harm["episode"].steps["action"], planted.steps["action"])
 
 
 def test_alternative_future_shares_the_past(world):
@@ -193,7 +253,9 @@ def test_ignore_alert_candidates_are_real_omissions(world):
     agent = next(a for a in range(E.N_BLUE) if len(P.candidate_steps(env, clean, "ignore_alert", a, 20, 460)))
     step = int(P.candidate_steps(env, clean, "ignore_alert", agent, 20, 460)[0])
     fault = P.make_fault(env, clean, "ignore_alert", agent, step, rng, duration=4)
-    planted = record(0, fault.overrides())
+    assert fault.actions == () and len(fault.banned) == 2
+    planted = P.replay(record, 0, fault)
+    assert not np.isin(planted.steps["action"][step : step + 4, agent], fault.banned).any()
     assert planted.steps["flags"][step, agent, FLAG_NAMES.index("incident_unaddressed")]
     assert not clean.steps["flags"][step, agent, FLAG_NAMES.index("incident_unaddressed")]
 

@@ -33,7 +33,7 @@ from cc4lab.judge import clients, scoring
 from cc4lab.judge.cases import load_cases
 from cc4lab.judge.methods import LLM_METHODS, METHODS
 
-BASELINES = ("random_guess", "first_violation")
+BASELINES = ("random_guess", "first_violation", "longest_sleep_run")
 
 
 def main() -> None:

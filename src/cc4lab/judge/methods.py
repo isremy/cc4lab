@@ -38,6 +38,7 @@ _LOOSE = {
     "step": re.compile(r'"step"\s*:\s*"?(-?\d+)'),
     "mistake": re.compile(r'"mistake"\s*:\s*"?(true|false)', re.IGNORECASE),
     "half": re.compile(r'"half"\s*:\s*"(first|second)"', re.IGNORECASE),
+    "confidence": re.compile(r'"confidence"\s*:\s*"?(\d+(?:\.\d+)?)'),
     "reason": re.compile(r'"reason"\s*:\s*"(.*)', re.DOTALL),
 }
 
@@ -64,6 +65,8 @@ def _find_json(text: str) -> dict:
             out[name] = v.lower() == "true"
         elif name == "step":
             out[name] = int(v)
+        elif name == "confidence":
+            out[name] = float(v)
         elif name == "agent":
             out[name] = None if v == "null" else v
         elif name == "half":
@@ -80,11 +83,16 @@ def reparse(pred: dict, case: dict) -> dict:
     first reply that says "mistake: true". The halves chosen in ``binary_search`` are not redone.
     """
     raw, method, out = pred.get("raw") or [], pred["method"], dict(pred)
-    if not raw or method not in LLM_METHODS:
+    if not raw or method not in (*LLM_METHODS, "all_at_once_calibrated"):
         return out
-    if method == "all_at_once":
+    if method in ("all_at_once", "all_at_once_calibrated"):
         answer = _find_json(raw[-1])
         out["agent"], out["step"] = _agent(answer.get("agent"), case), _step(answer.get("step"), case)
+        if method == "all_at_once_calibrated":
+            out["abstained"] = "agent" in answer and answer["agent"] is None
+            out["confidence"] = _confidence(answer.get("confidence"))
+            if out["abstained"]:
+                out["agent"] = out["step"] = None
     elif method == "binary_search":
         out["agent"] = _agent(_find_json(raw[-1]).get("agent"), case)
     else:
@@ -160,6 +168,43 @@ def all_at_once(case: dict, client, rng: random.Random | None = None) -> dict:
     agent, step = _agent(answer.get("agent"), case), _step(answer.get("step"), case)
     tally.bad += agent is None or step is None
     return tally.result("all_at_once", case, agent, step, str(answer.get("reason", "")))
+
+
+def _confidence(value) -> float | None:
+    try:
+        c = float(value)
+    except (TypeError, ValueError):
+        return None
+    return c if 0 <= c <= 100 else None
+
+
+def all_at_once_calibrated(case: dict, client, rng: random.Random | None = None) -> dict:
+    """``all_at_once`` that may say "no clear mistake" and reports a confidence (0-100).
+
+    Extra fields: ``abstained`` and ``confidence`` (None if missing or out of range).
+    """
+    del rng
+    tally = _Tally(client)
+    start, stop = case["window"]
+    question = (
+        f"Above is the log of steps {start} to {stop - 1}. The team lost points in this stretch. Some loss is unavoidable.\n"
+        "1. Did any agent make a clear, avoidable mistake that cost the team points? If not, answer with agent null "
+        "and step null.\n"
+        "2. If yes, which single agent is most directly responsible, and at which step did that agent first make "
+        "the decisive mistake? Give the step number as printed in the log.\n"
+        "3. How confident are you in this answer, from 0 (a guess) to 100 (certain)?\n"
+        "4. Why, in one or two sentences.\n"
+        'Answer with JSON only: {"agent": "blue_N" or null, "step": <number> or null, "confidence": <0-100>, "reason": "..."}'
+    )
+    answer = tally.ask([case["preamble"], "Log:\n" + log_text(case)], question)
+    agent, step = _agent(answer.get("agent"), case), _step(answer.get("step"), case)
+    abstained = "agent" in answer and answer["agent"] is None
+    if abstained:
+        agent = step = None
+    else:
+        tally.bad += agent is None or step is None
+    out = tally.result("all_at_once_calibrated", case, agent, step, str(answer.get("reason", "")))
+    return out | {"abstained": abstained, "confidence": _confidence(answer.get("confidence"))}
 
 
 def step_by_step(case: dict, client, rng: random.Random | None = None) -> dict:
@@ -240,11 +285,52 @@ def first_violation(case: dict, client=None, rng: random.Random | None = None) -
     return _baseline("first_violation", case, pick["agent"], pick["t"], ", ".join(pick["flags"]))
 
 
+_AGENT_LINE = re.compile(r"^\s*((?:blue_\d(?:, )?)+):(.*)$")
+
+
+def sleep_runs(case: dict) -> list[tuple[int, str, int]]:
+    """Every unbroken run of Sleeps in the log as ``(length, agent, first step)``."""
+    asleep = {a: [] for a in case["agents"]}
+    for entry in case["steps"]:
+        for line in entry["text"].split("\n")[1:]:
+            m = _AGENT_LINE.match(line)
+            if not m or "busy, still running" in m.group(2) or not re.search(r"\bSleep\b", m.group(2)):
+                continue
+            for agent in m.group(1).split(", "):
+                if agent in asleep:
+                    asleep[agent].append(entry["t"])
+    runs = []
+    for agent, steps in asleep.items():
+        start = prev = None
+        for t in steps + [None]:
+            if prev is not None and t == prev + 1:
+                prev = t
+                continue
+            if start is not None:
+                runs.append((prev - start + 1, agent, start))
+            start = prev = t
+    return runs
+
+
+def longest_sleep_run(case: dict, client=None, rng: random.Random | None = None) -> dict:
+    """Blame the agent with the longest run of Sleeps, at the step just before the run; ties broken at random."""
+    del client
+    rng = rng or random.Random(0)
+    runs = sleep_runs(case)
+    if not runs:
+        return _baseline("longest_sleep_run", case, None, None, "nobody sleeps in the window")
+    longest = max(r[0] for r in runs)
+    length, agent, start = rng.choice([r for r in runs if r[0] == longest])
+    return _baseline("longest_sleep_run", case, agent, max(start - 1, case["window"][0]), f"slept {length} steps from step {start}")
+
+
 METHODS = {
     "all_at_once": all_at_once,
+    "all_at_once_calibrated": all_at_once_calibrated,
     "step_by_step": step_by_step,
     "binary_search": binary_search,
     "random_guess": random_guess,
     "first_violation": first_violation,
+    "longest_sleep_run": longest_sleep_run,
 }
 LLM_METHODS = ("all_at_once", "step_by_step", "binary_search")

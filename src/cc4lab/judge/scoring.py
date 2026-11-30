@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 
-TOLERANCES = (0, 1, 2, 5)
+TOLERANCES = (0, 1, 2, 3, 4, 5)
 
 
 def _chance_step(case: dict, k: int) -> float:
