@@ -20,10 +20,11 @@ from dataclasses import dataclass
 
 PROVIDERS = ("dry", "anthropic", "bedrock", "openai", "llmproxy")
 DEFAULT_MODEL = {
-    "anthropic": "claude-opus-5-5",
-    "bedrock": "anthropic.claude-opus-5-5",
-    "openai": None,  # no default: pass --model
-    "llmproxy": None,  # no default: pass --model (an id the proxy lists)
+    # the model is always named with --model
+    "anthropic": None,
+    "bedrock": None,
+    "openai": None,
+    "llmproxy": None,
     "dry": "dry-run",
 }
 

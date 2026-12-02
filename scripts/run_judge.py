@@ -41,7 +41,7 @@ def main() -> None:
     ap.add_argument("cases", type=Path, help="folder of case JSON files (from make_judge_cases.py), or one file")
     ap.add_argument("--method", action="append", required=True, choices=[*METHODS, "all", "baselines"])
     ap.add_argument("--provider", default="dry", choices=clients.PROVIDERS, help="dry (default) calls no model")
-    ap.add_argument("--model", help="model id (anthropic default: claude-opus-5-5; openai and llmproxy have no default)")
+    ap.add_argument("--model", help="model id (required for every provider except dry)")
     ap.add_argument("--effort", help="thinking effort passed to the model (low, medium, high, ...); default: the model's own")
     ap.add_argument("--no-thinking", action="store_true",
                     help="openai/llmproxy: ask an open-weight reasoning model to answer without its thinking phase")
@@ -63,6 +63,10 @@ def main() -> None:
         tag += f"__{args.effort}"
     if args.no_thinking:
         tag += "__nothink"
+    thinking_setting = "off" if args.no_thinking else f"effort {args.effort}" if args.effort else "model default"
+    if args.provider != "dry":
+        print(f"[judge] thinking: {thinking_setting}"
+              + ("  (not matched across models: do not compare this run with other models)" if thinking_setting == "model default" else ""))
     out = args.out or Path("results/judge/runs") / f"{tag}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
 
@@ -82,6 +86,7 @@ def main() -> None:
         case, method = job
         pred = METHODS[method](case, client, random.Random(f"{case['id']}/{method}"))
         pred["thinking"] = not args.no_thinking
+        pred["thinking_setting"] = thinking_setting
         return pred | {"truth": case.get("truth") and {k: case["truth"][k] for k in ("agent", "step", "kind")}}
 
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool, out.open("a") as f:
