@@ -108,7 +108,7 @@ def reparse(pred: dict, case: dict) -> dict:
 
 
 def _agent(value, case: dict) -> str | None:
-    match = re.search(r"blue_\d+(?!\d)", str(value))  # blue_10 must not read as blue_1
+    match = re.search(r"(?<!\w)blue_\d+(?!\w)", str(value))  # blue_10 must not match blue_1
     return match.group(0) if match and match.group(0) in case["agents"] else None
 
 
