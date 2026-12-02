@@ -2,6 +2,7 @@
 
 import json
 import random
+from pathlib import Path
 
 import jax
 import numpy as np
@@ -282,3 +283,38 @@ def test_case_text_and_truth(world):
             direct = C.build_case(planted, case_id="t", policy="L2", seed=0, start=start, stop=stop, fault=fault,
                                   view=view, include_rules=rules)
             assert C.with_view(case, view=view, include_rules=rules) == direct
+
+
+def test_nested_window_keeps_the_fault_and_nests():
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    from make_case_widths import nested_window
+
+    rng = np.random.default_rng(0)
+    for start, step in [(100, 105), (100, 139), (0, 20), (440, 470)]:
+        stop = start + 60
+        a, b = nested_window(start, stop, step, 30, rng, 500)
+        assert start <= a and b <= stop and b - a == 30 and a <= step < b
+        a, b = nested_window(start, stop, step, 120, rng, 500)
+        assert a <= start and stop <= b and b - a == 120 and 0 <= a and b <= 500
+
+
+def test_compare_judge_runs_reads_twin_control(tmp_path, capsys, monkeypatch):
+    import json
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import compare_judge_runs
+
+    truth = {"agent": "blue_1", "step": 10, "kind": "bad_block"}
+    rows = [{"case_id": "a", "method": "m", "agent": "blue_1", "step": 12, "truth": truth},
+            {"case_id": "b", "method": "m", "agent": "blue_2", "step": None, "truth": truth}]
+    twins = [{"case_id": "a", "method": "m", "agent": "blue_1", "step": 3, "truth": None},
+             {"case_id": "b", "method": "m", "agent": "blue_0", "step": 3, "truth": None}]
+    (tmp_path / "p.jsonl").write_text("\n".join(map(json.dumps, rows)))
+    (tmp_path / "t.jsonl").write_text("\n".join(map(json.dumps, twins)))
+    monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "p.jsonl"), "--twin", str(tmp_path / "t.jsonl")])
+    compare_judge_runs.main()
+    line = capsys.readouterr().out.splitlines()[-1].split()
+    assert line[3:8] == ["2", "50%", "0%", "50%", "1/2"]
