@@ -32,7 +32,18 @@ from cc4lab.policies import trivial  # noqa: E402
 from cc4lab.policies.loaders import load_policy  # noqa: E402
 from cc4lab.policies.rulebook import RUNGS, make_rulebook  # noqa: E402
 from cc4lab.recording import make_recorder  # noqa: E402
-from visualize_run import resolve_model  # noqa: E402
+
+
+def resolve_model(run: Path) -> Path:
+    """A ``model_*.safetensors`` file, or the single one inside a run directory."""
+    run = run.expanduser().resolve()
+    if run.is_file():
+        return run
+    found = sorted(run.rglob("model_*.safetensors"))
+    if len(found) != 1:
+        listing = "\n  ".join(map(str, found)) or "(none)"
+        raise SystemExit(f"expected exactly one model_*.safetensors under {run}, found:\n  {listing}")
+    return found[0]
 
 
 def get_policy(name: str, model: Path | None):
