@@ -144,13 +144,13 @@ class OpenAIClient:
         self.thinking = thinking
         self._legacy = False
 
-    def _create(self, messages):
+    def _create(self, messages, legacy: bool):
         kwargs = {}
         if self.thinking is not None:
             kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": bool(self.thinking)}}
         if self.effort:
             kwargs["reasoning_effort"] = self.effort
-        if self._legacy:
+        if legacy:
             return self._client.chat.completions.create(
                 model=self.model, max_tokens=self.max_tokens, messages=messages, **kwargs)
         return self._client.chat.completions.create(
@@ -166,14 +166,15 @@ class OpenAIClient:
             {"role": "system", "content": system},
             {"role": "user", "content": "\n\n".join([*parts, question])},
         ]
+        legacy = self._legacy  # read once: other workers share the flag
         try:
-            response = self._create(messages)
+            response = self._create(messages, legacy)
         except self._openai.BadRequestError:
-            if self._legacy:
+            if legacy:
                 raise
-            self._legacy = True
             try:
-                response = self._create(messages)
+                response = self._create(messages, True)
+                self._legacy = True
             except self._openai.BadRequestError as err:
                 if self.effort or self.thinking is not None:
                     raise RuntimeError(
