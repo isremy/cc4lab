@@ -16,6 +16,7 @@ The blamed agent is the one with the lowest mean Shapley value. Only agent accur
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -35,7 +36,7 @@ from cc4lab.judge.cases import case_hash, load_cases  # noqa: E402
 from cc4lab.policies.rulebook import RUNGS, make_rulebook  # noqa: E402
 from cc4lab.policies.trivial import always_sleep  # noqa: E402
 from cc4lab.recording import MAX_BANNED  # noqa: E402
-from make_judge_cases import get_policy  # noqa: E402
+from make_judge_cases import get_policy, resolve_model  # noqa: E402
 
 REFERENCES = {"sleep": always_sleep} | {name: make_rulebook(cfg) for name, cfg in RUNGS.items()}
 
@@ -103,6 +104,8 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     method = f"shapley_{args.reference}"
     settings = {"reference": args.reference, "keys": args.keys, "policy": args.policy}
+    if args.policy == "trained":  # saved rows are tied to the checkpoint
+        settings["checkpoint"] = hashlib.sha256(resolve_model(args.model).read_bytes()).hexdigest()[:16]
     hashes = {c["id"]: case_hash(c) for c in cases}
     done = set()
     if out.exists():
