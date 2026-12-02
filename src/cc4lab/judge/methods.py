@@ -334,3 +334,5 @@ METHODS = {
     "longest_sleep_run": longest_sleep_run,
 }
 LLM_METHODS = ("all_at_once", "step_by_step", "binary_search")
+# extra case fields a method reads; they enter its case fingerprint
+ALSO_READS = {"first_violation": ("rule_events",)}

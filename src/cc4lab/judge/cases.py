@@ -115,14 +115,14 @@ def load_cases(path: Path) -> list[dict]:
     return [json.loads(f.read_text()) for f in files]
 
 
-def case_hash(case: dict) -> str:
+def case_hash(case: dict, also: tuple[str, ...] = ()) -> str:
     """A short fingerprint of what a judge is shown and scored on (prompt, log, window, answer).
 
     ``also`` names further case fields to include (see ``methods.ALSO_READS``).
     """
     import hashlib
 
-    shown = {k: case.get(k) for k in ("id", "preamble", "steps", "window", "agents", "truth")}
+    shown = {k: case.get(k) for k in ("id", "preamble", "steps", "window", "agents", "truth", *also)}
     return hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:16]
 
 

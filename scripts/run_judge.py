@@ -31,7 +31,7 @@ from pathlib import Path
 
 from cc4lab.judge import clients, scoring
 from cc4lab.judge.cases import case_hash, load_cases
-from cc4lab.judge.methods import LLM_METHODS, METHODS
+from cc4lab.judge.methods import ALSO_READS, LLM_METHODS, METHODS
 
 BASELINES = ("random_guess", "first_violation", "longest_sleep_run")
 
@@ -76,14 +76,14 @@ def main() -> None:
     out = args.out or Path("results/judge/runs") / f"{tag}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    hashes = {c["id"]: case_hash(c) for c in cases}
+    hashes = {(c["id"], m): case_hash(c, ALSO_READS.get(m, ())) for c in cases for m in methods}
     done = {}
     if out.exists():
         for line in out.read_text().splitlines():
             p = json.loads(line)
-            if p["case_id"] in hashes and p["method"] in methods:
+            if (p["case_id"], p["method"]) in hashes:
                 # reuse only for the same case content and settings
-                if p.get("case_hash") != hashes[p["case_id"]]:
+                if p.get("case_hash") != hashes[(p["case_id"], p["method"])]:
                     raise SystemExit(f"{out} holds a verdict for {p['case_id']} given on a different version of that case "
                                      "(or saved before verdicts recorded the case). Use another --out file.")
                 if p["method"] not in BASELINES and p.get("settings") != settings:
@@ -102,7 +102,7 @@ def main() -> None:
         pred = METHODS[method](case, client, random.Random(f"{case['id']}/{method}"))
         pred["thinking_setting"] = thinking_setting
         pred["settings"] = settings
-        pred["case_hash"] = hashes[case["id"]]
+        pred["case_hash"] = hashes[(case["id"], method)]
         pred["window"] = case["window"]
         return pred | {"truth": case.get("truth") and {k: case["truth"][k] for k in ("agent", "step", "kind")}}
 
