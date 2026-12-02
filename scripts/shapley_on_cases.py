@@ -31,7 +31,7 @@ from cc4lab import rollout as R  # noqa: E402
 from cc4lab.attribution import coalition_masks  # noqa: E402
 from cc4lab.attribution.shapley import shapley_values  # noqa: E402
 from cc4lab.judge import planting as P  # noqa: E402
-from cc4lab.judge.cases import load_cases  # noqa: E402
+from cc4lab.judge.cases import case_hash, load_cases  # noqa: E402
 from cc4lab.policies.rulebook import RUNGS, make_rulebook  # noqa: E402
 from cc4lab.policies.trivial import always_sleep  # noqa: E402
 from cc4lab.recording import MAX_BANNED  # noqa: E402
@@ -101,9 +101,18 @@ def main() -> None:
     T = E.EPISODE_LENGTH
     out = args.out or Path("results/judge/runs") / f"{args.cases.name}__shapley_{args.reference}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
-    done = {json.loads(line)["case_id"] for line in out.read_text().splitlines()} if out.exists() else set()
     method = f"shapley_{args.reference}"
-    hits = n = 0
+    settings = {"reference": args.reference, "keys": args.keys, "policy": args.policy}
+    hashes = {c["id"]: case_hash(c) for c in cases}
+    done = set()
+    if out.exists():
+        for line in out.read_text().splitlines():
+            p = json.loads(line)
+            if p["case_id"] in hashes and (p.get("case_hash") != hashes[p["case_id"]] or p.get("settings") != settings):
+                raise SystemExit(f"{out} holds a result for {p['case_id']} from another version of the case or other "
+                                 f"settings ({p.get('settings')}, now {settings}). Use another --out file.")
+            done.add(p["case_id"])
+    hits = n = failed = 0
 
     with out.open("a") as f:
         for case in cases:
@@ -128,12 +137,18 @@ def main() -> None:
             mean = phi.mean(1)
             agent = f"blue_{int(mean.argmin())}"
             replay_ok = bool(abs(float(v[-1, 0]) - case["window_reward"]) < 1e-3)
+            if not replay_ok:  # replay differs from the stored case
+                failed += 1
+                print(f"  {case['id']:<40} REPLAY MISMATCH: window return {float(v[-1, 0]):.1f}, case says "
+                      f"{case['window_reward']:.1f}; nothing written")
+                continue
             pred = {
                 "case_id": case["id"], "method": method, "agent": agent, "step": None,
                 "reason": f"lowest Shapley value ({mean.min():.1f}) against reference {args.reference}",
                 "shapley_mean": mean.tolist(), "shapley_realized": phi[:, 0].tolist(), "keys": int(keys.shape[0]),
                 "window_return": float(v[-1, 0]), "replay_matches_case": replay_ok,
                 "calls": 0, "input_tokens": 0, "output_tokens": 0,
+                "settings": settings, "case_hash": hashes[case["id"]], "window": case["window"],
                 "truth": t and {k: t[k] for k in ("agent", "step", "kind")},
             }
             f.write(json.dumps(pred) + "\n")
@@ -142,10 +157,12 @@ def main() -> None:
                 n += 1
                 hits += agent == t["agent"]
             print(f"  {case['id']:<40} -> {agent}  phi {[round(float(x), 1) for x in mean]}"
-                  + (f"   (truth {t['agent']})" if t else "") + ("" if replay_ok else "   REPLAY MISMATCH"))
+                  + (f"   (truth {t['agent']})" if t else ""))
     if n:
         print(f"\n{method}: right agent {hits} of {n} ({100 * hits / n:.0f}%, chance 20%)")
     print(f"wrote {out}")
+    if failed:
+        raise SystemExit(f"{failed} case(s) failed the replay check and have no result")
 
 
 if __name__ == "__main__":

@@ -53,7 +53,7 @@ def main() -> None:
     record = make_recorder(E.make_env(), get_policy(args.policy, args.model))
     rng = np.random.default_rng(args.rng)
     T = E.EPISODE_LENGTH
-    same = 0
+    same, written = 0, {}
     for old in planted:
         t = old["truth"]
         fault = P.Fault(t["kind"], int(t["agent"][-1]), t["step"], tuple(t["actions"]), tuple(t.get("banned", ())), t.get("hold", 0))
@@ -62,14 +62,22 @@ def main() -> None:
         start, stop = old["window"]
         again = C.build_case(ep, case_id=old["id"], policy=old["policy"], seed=old["seed"], start=start, stop=stop,
                              fault=fault, harm=old["harm"], **render)
-        same += again["preamble"] == old["preamble"] and again["steps"] == old["steps"]
+        if again["steps"] != old["steps"]:  # replay differs from the stored case
+            print(f"  {old['id']}: REPLAY MISMATCH with the stored case; skipped")
+            continue
+        same += 1
         for w in args.width:
             a, b = nested_window(start, stop, fault.step, w, rng, T)
             case = C.build_case(ep, case_id=old["id"], policy=old["policy"], seed=old["seed"], start=a, stop=b,
                                 fault=fault, harm=old["harm"], **render)
             name = re.sub(r"_w\d+", f"_w{w}", args.cases.name) if re.search(r"_w\d+", args.cases.name) else f"{args.cases.name}_w{w}"
             C.save_case(case, args.cases.with_name(name))
-    print(f"{len(planted)} cases x widths {args.width}; replay identical to the stored case: {same} of {len(planted)}")
+            written.setdefault(name, []).append(case["id"])
+    for name, ids in written.items():
+        C.write_manifest(args.cases.with_name(name), ids, derived_from=str(args.cases))
+    print(f"{same} of {len(planted)} cases replayed identically and were rebuilt at widths {args.width}")
+    if same < len(planted):
+        raise SystemExit(f"{len(planted) - same} case(s) failed the replay check and were not rebuilt")
 
 
 if __name__ == "__main__":

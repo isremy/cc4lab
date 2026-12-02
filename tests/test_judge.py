@@ -180,6 +180,9 @@ def test_choose_window_keeps_context_around_the_fault():
                 assert step - start >= 5 and stop - step > 20
 
 
+# with the simulator (recorder compiled once)
+
+
 @pytest.fixture(scope="module")
 def world():
     env = E.make_env()
@@ -330,3 +333,75 @@ def test_old_rules_text_is_converted_to_the_rulebook_text():
     assert RULES_TEXT_V1 in old["preamble"]  # the input is not modified
     assert C.with_view(old, include_rules=False)["preamble"] == "intro"
     assert "R3 Contain was dropped" in RULES_TEXT and "R4 Restore" in RULES_TEXT
+
+
+def test_agent_parser_is_strict():
+    case = {"agents": [f"blue_{i}" for i in range(5)]}
+    assert methods._agent("blue_1", case) == "blue_1" and methods._agent("the agent blue_3.", case) == "blue_3"
+    assert methods._agent("blue_10", case) is None and methods._agent("blue_7", case) is None
+    assert methods._find_json('{"agent": "blue_12", "step": 3, "reason": "an "unescaped" quote').get("agent") == "blue_12"
+
+
+def test_manifest_is_the_authoritative_case_list(tmp_path, capsys):
+    for cid in ("a", "b", "stale"):
+        C.save_case({"id": cid, "steps": []}, tmp_path)
+    assert [c["id"] for c in C.load_cases(tmp_path)] == ["a", "b", "stale"]  # no manifest: every case file
+    C.write_manifest(tmp_path, ["b", "a"])
+    assert [c["id"] for c in C.load_cases(tmp_path)] == ["a", "b"] and "ignoring 1 case file" in capsys.readouterr().out
+    C.write_manifest(tmp_path, ["a", "gone"])
+    with pytest.raises(FileNotFoundError):
+        C.load_cases(tmp_path)
+
+
+def test_case_hash_follows_what_the_judge_sees():
+    case = {"id": "x", "preamble": "p", "steps": [{"t": 1, "text": "s"}], "window": [0, 60], "agents": ["blue_0"], "truth": None}
+    assert C.case_hash(case) == C.case_hash(dict(case, harm={"actual": 3}))  # not shown, not scored
+    assert C.case_hash(case) != C.case_hash(dict(case, window=[5, 65])) != C.case_hash(dict(case, preamble="q"))
+
+
+def test_thinking_setting_is_what_is_sent_and_is_never_dropped():
+    assert clients.thinking_label(None, None) == "model default" and clients.thinking_label(None, False) == "off"
+    assert clients.thinking_label("medium", True) == "effort medium, on"
+    with pytest.raises(ValueError):
+        clients.make_client("anthropic", "some-model", thinking=False)
+
+    class Rejected(Exception):
+        pass
+
+    class Completions:
+        def __init__(self):
+            self.calls = []
+
+        def create(self, **kwargs):
+            self.calls.append(kwargs)
+            raise Rejected()
+
+    client = clients.OpenAIClient.__new__(clients.OpenAIClient)
+    api = Completions()
+    client._openai = type("M", (), {"BadRequestError": Rejected})
+    client._client = type("K", (), {"chat": type("Ch", (), {"completions": api})})
+    client.provider, client.model, client.effort, client.max_tokens, client.thinking, client._legacy = "llmproxy", "m", "medium", 10, None, False
+    with pytest.raises(RuntimeError, match="rejected the request"):
+        client.complete("s", ["p"], "q")
+    assert len(api.calls) == 2 and all(c["reasoning_effort"] == "medium" for c in api.calls)  # the retry kept the effort
+
+
+def test_resume_refuses_a_verdict_given_on_another_version_of_the_case(tmp_path, monkeypatch):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import run_judge
+
+    case = {"id": "x", "preamble": "p", "steps": [{"t": 0, "text": "Step 0"}, {"t": 1, "text": "Step 1"}], "window": [0, 2],
+            "agents": [f"blue_{i}" for i in range(5)], "truth": {"agent": "blue_1", "step": 1, "kind": "bad_block"},
+            "rule_events": []}
+    cases, out = tmp_path / "set", tmp_path / "out.jsonl"
+    C.save_case(case, cases)
+    argv = ["x", str(cases), "--method", "all_at_once", "--provider", "dry", "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", argv)
+    run_judge.main()
+    run_judge.main()  # same case, same settings: reused
+    assert len(out.read_text().splitlines()) == 1
+    C.save_case(dict(case, window=[0, 3]), cases)  # the case changed under the same id
+    with pytest.raises(SystemExit, match="different version"):
+        run_judge.main()

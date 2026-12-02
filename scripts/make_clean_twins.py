@@ -44,6 +44,7 @@ def main() -> None:
         if [s["text"] for s in twin["steps"][:first]] != [s["text"] for s in p["steps"][:first]]:
             raise SystemExit(f"{p['id']}: the clean episode differs from the planted one before the planted step")
         C.save_case(twin | {"twin_truth": p["truth"], "planted_window_reward": p["window_reward"]}, out)
+    C.write_manifest(out, [p["id"] for p in planted], derived_from=str(args.cases), twins=True)
     print(f"{len(planted)} clean twins -> {out}")
 
 

@@ -51,6 +51,12 @@ def estimate_tokens(text: str) -> int:
     return (len(text) + 3) // 4
 
 
+def thinking_label(effort: str | None, thinking: bool | None) -> str:
+    """The thinking controls a client sends with every call, as saved with each prediction."""
+    parts = ([f"effort {effort}"] if effort else []) + ([] if thinking is None else ["on" if thinking else "off"])
+    return ", ".join(parts) or "model default"
+
+
 class DryRunClient:
     """Calls no model. Returns an empty reply and an estimated token count.
 
@@ -58,7 +64,7 @@ class DryRunClient:
     and reports how many calls a real run would make. Its accuracy is chance.
     """
 
-    provider, model = "dry", "dry-run"
+    provider, model, thinking_setting = "dry", "dry-run", "none (dry run)"
     assumed_output_tokens = 200
 
     def complete(self, system: str, parts: list[str], question: str, *, cache: bool = False) -> Reply:
@@ -85,6 +91,10 @@ class AnthropicClient:
             self.provider = "anthropic"
             self._client = anthropic.Anthropic()
         self.model, self.effort, self.max_tokens = model, effort, max_tokens
+
+    @property
+    def thinking_setting(self) -> str:
+        return thinking_label(self.effort, None)
 
     def complete(self, system: str, parts: list[str], question: str, *, cache: bool = False) -> Reply:
         content = [{"type": "text", "text": p} for p in parts]
@@ -138,13 +148,17 @@ class OpenAIClient:
         kwargs = {}
         if self.thinking is not None:
             kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": bool(self.thinking)}}
+        if self.effort:
+            kwargs["reasoning_effort"] = self.effort
         if self._legacy:
             return self._client.chat.completions.create(
                 model=self.model, max_tokens=self.max_tokens, messages=messages, **kwargs)
-        if self.effort:
-            kwargs["reasoning_effort"] = self.effort
         return self._client.chat.completions.create(
             model=self.model, max_completion_tokens=self.max_tokens, messages=messages, **kwargs)
+
+    @property
+    def thinking_setting(self) -> str:
+        return thinking_label(self.effort, self.thinking)
 
     def complete(self, system: str, parts: list[str], question: str, *, cache: bool = False) -> Reply:
         del cache
@@ -158,7 +172,16 @@ class OpenAIClient:
             if self._legacy:
                 raise
             self._legacy = True
-            response = self._create(messages)
+            try:
+                response = self._create(messages)
+            except self._openai.BadRequestError as err:
+                if self.effort or self.thinking is not None:
+                    raise RuntimeError(
+                        f"{self.provider}:{self.model} rejected the request with thinking setting "
+                        f"{self.thinking_setting!r}. It is not retried without it, because the run would then "
+                        "carry a setting the model never received. Use a setting this server accepts."
+                    ) from err
+                raise
         choice, usage = response.choices[0], response.usage
         details = getattr(usage, "prompt_tokens_details", None)
         cached = (getattr(details, "cached_tokens", 0) or 0) if details else 0
@@ -174,6 +197,8 @@ def make_client(provider: str, model: str | None = None, *, effort: str | None =
     model = model or DEFAULT_MODEL.get(provider)
     if model is None:
         raise ValueError(f"provider {provider!r} has no default model; pass one")
+    if provider in ("anthropic", "bedrock") and thinking is not None:
+        raise ValueError(f"--thinking/--no-thinking is not forwarded by provider {provider!r}; use --effort there")
     if provider == "anthropic":
         return AnthropicClient(model, effort=effort)
     if provider == "bedrock":

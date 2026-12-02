@@ -83,6 +83,12 @@ def save_case(case: dict, out_dir: Path) -> Path:
     return path
 
 
+def write_manifest(out_dir: Path, case_ids: list[str], **info) -> None:
+    """Write ``manifest.json``, the list of the folder's cases (see ``load_cases``)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "manifest.json").write_text(json.dumps(info | {"cases": sorted(case_ids)}, indent=1, default=str))
+
+
 def load_cases(path: Path) -> list[dict]:
     """The cases of a directory, or the single case in a file.
 
@@ -90,10 +96,34 @@ def load_cases(path: Path) -> list[dict]:
     error, other JSON files are ignored with a warning). Without one, every case file, sorted by name.
     """
     path = Path(path)
-    files = [path] if path.is_file() else sorted(path.glob("*.json"))
+    if path.is_file():
+        return [json.loads(path.read_text())]
+    manifest = path / "manifest.json"
+    listed = json.loads(manifest.read_text()).get("cases") if manifest.exists() else None
+    if listed is not None:
+        missing = [c for c in listed if not (path / f"{c}.json").exists()]
+        if missing:
+            raise FileNotFoundError(f"{path}: manifest lists cases with no file: {missing[:5]}")
+        extra = sorted(f.stem for f in path.glob("*.json") if f.stem not in set(listed) and f.name != "manifest.json")
+        if extra:
+            print(f"[cases] {path}: ignoring {len(extra)} case file(s) not in the manifest: {extra[:3]}{'...' if len(extra) > 3 else ''}")
+        files = [path / f"{c}.json" for c in sorted(listed)]
+    else:
+        files = sorted(f for f in path.glob("*.json") if f.name != "manifest.json")
     if not files:
         raise FileNotFoundError(f"no case files (*.json) under {path}")
     return [json.loads(f.read_text()) for f in files]
+
+
+def case_hash(case: dict) -> str:
+    """A short fingerprint of what a judge is shown and scored on (prompt, log, window, answer).
+
+    ``also`` names further case fields to include (see ``methods.ALSO_READS``).
+    """
+    import hashlib
+
+    shown = {k: case.get(k) for k in ("id", "preamble", "steps", "window", "agents", "truth")}
+    return hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def log_text(case: dict, start: int | None = None, stop: int | None = None) -> str:

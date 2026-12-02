@@ -114,7 +114,10 @@ def candidate_steps(env, clean: Episode, kind: str, agent: int, lo: int, hi: int
         slots = np.arange(s["alerts"].shape[-1])
         actionable = (s["alerts"][lo:hi, agent] & mask[BLUE_REMOVE_START + slots].astype(bool)).any(-1)
         responds = np.isin(s["a_type"][lo:hi, agent], [BLUE_TYPES.index("remove"), BLUE_TYPES.index("restore")])
-        ok = free & actionable & responds
+        chosen = s["action"][lo:hi, agent]
+        slot = np.where(chosen >= BLUE_RESTORE_START, chosen - BLUE_RESTORE_START, chosen - BLUE_REMOVE_START)
+        on_alerted = np.take_along_axis(s["alerts"][lo:hi, agent], np.clip(slot, 0, len(slots) - 1)[:, None], axis=1)[:, 0]
+        ok = free & actionable & responds & on_alerted
         # keep only responses that lowered red's access in the clean episode
         steps = lo + np.nonzero(ok)[0]
         target = s["target"][steps, agent]
@@ -156,6 +159,8 @@ def make_fault(env, clean: Episode, kind: str, agent: int, step: int, rng: np.ra
         elif BLUE_RESTORE_START <= chosen < BLUE_RESTORE_START + slots:
             slot = chosen - BLUE_RESTORE_START
         else:
+            return None
+        if not s["alerts"][step, agent, slot]:  # the host it responded to must itself show the alert
             return None
         return Fault(kind, agent, int(step), (), (BLUE_REMOVE_START + slot, BLUE_RESTORE_START + slot), duration)
     return Fault(kind, agent, int(step), (first,))

@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from cc4lab.judge import clients, scoring
-from cc4lab.judge.cases import load_cases
+from cc4lab.judge.cases import case_hash, load_cases
 from cc4lab.judge.methods import LLM_METHODS, METHODS
 
 BASELINES = ("random_guess", "first_violation", "longest_sleep_run")
@@ -43,8 +43,11 @@ def main() -> None:
     ap.add_argument("--provider", default="dry", choices=clients.PROVIDERS, help="dry (default) calls no model")
     ap.add_argument("--model", help="model id (required for every provider except dry)")
     ap.add_argument("--effort", help="thinking effort passed to the model (low, medium, high, ...); default: the model's own")
-    ap.add_argument("--no-thinking", action="store_true",
-                    help="openai/llmproxy: ask an open-weight reasoning model to answer without its thinking phase")
+    think = ap.add_mutually_exclusive_group()
+    think.add_argument("--no-thinking", action="store_true",
+                       help="openai/llmproxy: ask an open-weight reasoning model to answer without its thinking phase")
+    think.add_argument("--thinking", action="store_true",
+                       help="openai/llmproxy: ask an open-weight reasoning model explicitly for its thinking phase")
     ap.add_argument("--region", help="AWS region, for --provider bedrock")
     ap.add_argument("--max-cases", type=int, help="use only the first N cases")
     ap.add_argument("--workers", type=int, default=4, help="cases judged in parallel (default 4)")
@@ -57,23 +60,35 @@ def main() -> None:
     methods = list(dict.fromkeys(methods))
     cases = [c for c in load_cases(args.cases) if "steps" in c][: args.max_cases]
     client = clients.make_client(args.provider, args.model, effort=args.effort, region=args.region,
-                                 thinking=False if args.no_thinking else None)
+                                 thinking=False if args.no_thinking else True if args.thinking else None)
     tag = f"{args.cases.stem if args.cases.is_file() else args.cases.name}__{client.provider}__{client.model.replace('/', '_')}"
     if args.effort:
         tag += f"__{args.effort}"
     if args.no_thinking:
         tag += "__nothink"
-    thinking_setting = "off" if args.no_thinking else f"effort {args.effort}" if args.effort else "model default"
+    if args.thinking:
+        tag += "__think"
+    thinking_setting = client.thinking_setting
+    settings = {"provider": client.provider, "model": client.model, "thinking_setting": thinking_setting}
     if args.provider != "dry":
         print(f"[judge] thinking: {thinking_setting}"
               + ("  (not matched across models: do not compare this run with other models)" if thinking_setting == "model default" else ""))
     out = args.out or Path("results/judge/runs") / f"{tag}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
 
+    hashes = {c["id"]: case_hash(c) for c in cases}
     done = {}
     if out.exists():
         for line in out.read_text().splitlines():
             p = json.loads(line)
+            if p["case_id"] in hashes and p["method"] in methods:
+                # reuse only for the same case content and settings
+                if p.get("case_hash") != hashes[p["case_id"]]:
+                    raise SystemExit(f"{out} holds a verdict for {p['case_id']} given on a different version of that case "
+                                     "(or saved before verdicts recorded the case). Use another --out file.")
+                if p["method"] not in BASELINES and p.get("settings") != settings:
+                    raise SystemExit(f"{out} was written with settings {p.get('settings')}, this run uses {settings}. "
+                                     "Use another --out file.")
             done[(p["case_id"], p["method"])] = p
     todo = [(c, m) for c in cases for m in methods if (c["id"], m) not in done]
     print(f"[judge] {len(cases)} cases x {len(methods)} methods on {client.provider}:{client.model}; "
@@ -85,8 +100,9 @@ def main() -> None:
     def run(job):
         case, method = job
         pred = METHODS[method](case, client, random.Random(f"{case['id']}/{method}"))
-        pred["thinking"] = not args.no_thinking
         pred["thinking_setting"] = thinking_setting
+        pred["settings"] = settings
+        pred["case_hash"] = hashes[case["id"]]
         pred["window"] = case["window"]
         return pred | {"truth": case.get("truth") and {k: case["truth"][k] for k in ("agent", "step", "kind")}}
 

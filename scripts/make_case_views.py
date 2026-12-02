@@ -12,7 +12,7 @@ import argparse
 import json
 from pathlib import Path
 
-from cc4lab.judge.cases import load_cases, save_case, with_view
+from cc4lab.judge.cases import load_cases, save_case, with_view, write_manifest
 
 
 def main() -> None:
@@ -28,6 +28,7 @@ def main() -> None:
             out = parent / f"{stem}__{view}_{'rules' if rules else 'norules'}"
             for case in cases:
                 save_case(with_view(case, view=view, include_rules=rules), out)
+            write_manifest(out, [c["id"] for c in cases], derived_from=str(args.cases), view=view, include_rules=rules)
             print(f"{len(cases)} cases -> {out}")
 
 

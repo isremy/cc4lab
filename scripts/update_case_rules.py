@@ -13,7 +13,7 @@ import argparse
 import json
 from pathlib import Path
 
-from cc4lab.judge.cases import load_cases, save_case, with_view
+from cc4lab.judge.cases import load_cases, save_case, with_view, write_manifest
 from cc4lab.judge.planting import KINDS
 
 
@@ -32,12 +32,10 @@ def main() -> None:
             continue
         save_case(with_view(case), args.dst)
         kept.append(case["id"])
-    manifest = {"derived_from": str(args.src), "rules_text": "RULEBOOK.md (textlog.RULES_TEXT)", "cases": kept,
-                "dropped": dropped, "dropped_why": "fault kind no longer exists"}
     src_manifest = args.src / "manifest.json"
-    if src_manifest.exists():
-        manifest["source_options"] = json.loads(src_manifest.read_text()).get("options")
-    (args.dst / "manifest.json").write_text(json.dumps(manifest, indent=1))
+    options = json.loads(src_manifest.read_text()).get("options") if src_manifest.exists() else None
+    write_manifest(args.dst, kept, derived_from=str(args.src), rules_text="RULEBOOK.md (textlog.RULES_TEXT)",
+                   dropped=dropped, dropped_why="fault kind no longer exists", source_options=options)
     print(f"{len(kept)} cases -> {args.dst}" + (f"; dropped {dropped}" if dropped else ""))
 
 
