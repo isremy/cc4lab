@@ -405,3 +405,37 @@ def test_resume_refuses_a_verdict_given_on_another_version_of_the_case(tmp_path,
     C.save_case(dict(case, window=[0, 3]), cases)  # the case changed under the same id
     with pytest.raises(SystemExit, match="different version"):
         run_judge.main()
+
+
+def test_agent_name_with_trailing_characters_is_not_read_as_an_agent():
+    case = {"agents": [f"blue_{i}" for i in range(5)]}
+    assert methods._agent("blue_1backup", case) is None and methods._agent("xblue_1", case) is None
+    assert methods._agent("blue_1", case) == "blue_1" and methods._agent("It was blue_1.", case) == "blue_1"
+
+
+def test_case_hash_of_the_rule_checking_baseline_follows_the_rule_events():
+    case = {"id": "x", "preamble": "p", "steps": [], "window": [0, 60], "agents": ["blue_0"], "truth": None, "rule_events": []}
+    other = dict(case, rule_events=[{"t": 3, "agent": "blue_0", "flags": ["firewall_violating"]}])
+    assert C.case_hash(case) == C.case_hash(other)
+    also = methods.ALSO_READS["first_violation"]
+    assert C.case_hash(case, also) != C.case_hash(other, also)
+
+
+def test_retry_follows_what_the_request_sent_not_the_shared_flag():
+    class Rejected(Exception):
+        pass
+
+    class Completions:
+        def create(self, **kwargs):
+            if "max_completion_tokens" in kwargs:
+                client._legacy = True
+                raise Rejected()
+            usage = type("U", (), {"prompt_tokens": 1, "completion_tokens": 1, "prompt_tokens_details": None})
+            message = type("Msg", (), {"content": "ok"})
+            return type("R", (), {"choices": [type("Ch", (), {"message": message, "finish_reason": "stop"})], "usage": usage})
+
+    client = clients.OpenAIClient.__new__(clients.OpenAIClient)
+    client._openai = type("M", (), {"BadRequestError": Rejected})
+    client._client = type("K", (), {"chat": type("Ch", (), {"completions": Completions()})})
+    client.provider, client.model, client.effort, client.max_tokens, client.thinking, client._legacy = "openai", "m", None, 10, None, False
+    assert client.complete("s", ["p"], "q").text == "ok"
