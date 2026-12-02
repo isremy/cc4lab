@@ -153,6 +153,17 @@ efficiency; results are written to `results/attribution/` (gitignored).
 `--cost-mode busy_corrected`) and `--cost-mode` expose the design choices.
 See `NOTES.md`, "Coalition rollouts and the first end-to-end attribution".
 
+## LLM judges
+
+An LLM reads the text log of a stretch of an episode and names the agent at fault and the step.
+Code is in `src/cc4lab/judge/`; each script's docstring has its usage.
+
+```bash
+uv run python scripts/make_judge_cases.py --policy L2 --seed 0 --per-seed 2 --view full --name L2_planted_w60_full
+uv run python scripts/make_case_views.py results/judge/cases/L2_planted_w60_full
+uv run python scripts/run_judge.py results/judge/cases/L2_planted_w60__blue_rules --method all --method baselines --provider dry
+```
+
 ## Spikes (Milestone 1)
 
 ```bash
