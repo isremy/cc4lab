@@ -40,6 +40,8 @@ def main() -> None:
         start, stop = p["window"]
         twin = C.build_case(clean[p["seed"]], case_id=p["id"], policy=p["policy"], seed=p["seed"], start=start, stop=stop,
                             view=p["view"], hints=p["hints"], include_rules=p["include_rules"])
+        # same preamble as the planted case, whatever rules text it was built with
+        twin["preamble"] = p["preamble"]
         first = p["truth"]["step"] - start  # logs must agree up to the planted step
         if [s["text"] for s in twin["steps"][:first]] != [s["text"] for s in p["steps"][:first]]:
             raise SystemExit(f"{p['id']}: the clean episode differs from the planted one before the planted step")
