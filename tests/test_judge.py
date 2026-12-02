@@ -264,18 +264,19 @@ def test_ignore_alert_candidates_are_real_omissions(world):
 def test_case_text_and_truth(world):
     env, _, record, clean = world
     rng = np.random.default_rng(2)
-    step = int(P.candidate_steps(env, clean, "needless_restore", 2, 150, 300)[0])
-    fault = P.make_fault(env, clean, "needless_restore", 2, step, rng)
-    planted = record(0, fault.overrides())
+    assert "needless_restore" not in P.KINDS
+    step = int(P.candidate_steps(env, clean, "bad_block", 4, 100, 300)[0])
+    fault = P.make_fault(env, clean, "bad_block", 4, step, rng)
+    planted = P.replay(record, 0, fault)
     start, stop = C.choose_window(step, 40, rng, E.EPISODE_LENGTH)
     case = C.build_case(planted, case_id="t", policy="L2", seed=0, start=start, stop=stop, fault=fault, view="full")
-    assert case["truth"]["agent"] == "blue_2" and case["truth"]["step"] == step and case["truth"]["rule_broken"] == "R3"
+    assert case["truth"]["agent"] == "blue_4" and case["truth"]["step"] == step and case["truth"]["rule_broken"] == "R1"
     assert [s["t"] for s in case["steps"]] == list(range(start, stop))
     entry = next(s["text"] for s in case["steps"] if s["t"] == step)
-    assert entry.startswith(f"Step {step} | phase ") and "blue_2:" in entry and "does Restore " in entry
-    assert "restore_unjustified" not in json.dumps(case["steps"])
-    assert any(e["t"] == step and e["agent"] == "blue_2" and "restore_unjustified" in e["flags"] for e in case["rule_events"])
-    assert "Team rules" in case["preamble"] and "Ground truth" in case["steps"][0]["text"]
+    assert entry.startswith(f"Step {step} | phase ") and "blue_4:" in entry and "does Block " in entry
+    assert "firewall_violating" not in json.dumps(case["steps"])
+    assert any(e["t"] == step and e["agent"] == "blue_4" and "firewall_violating" in e["flags"] for e in case["rule_events"])
+    assert "Team rulebook" in case["preamble"] and "Ground truth" in case["steps"][0]["text"]
     assert methods.first_violation(case)["step"] <= step
     json.dumps(case)  # must be serialisable
     for view in ("full", "blue"):
@@ -308,7 +309,7 @@ def test_compare_judge_runs_reads_twin_control(tmp_path, capsys, monkeypatch):
     import compare_judge_runs
 
     truth = {"agent": "blue_1", "step": 10, "kind": "bad_block"}
-    rows = [{"case_id": "a", "method": "m", "agent": "blue_1", "step": 12, "truth": truth},
+    rows = [{"case_id": "a", "method": "m", "agent": "blue_1", "step": 12, "truth": truth, "window": [0, 60]},
             {"case_id": "b", "method": "m", "agent": "blue_2", "step": None, "truth": truth}]
     twins = [{"case_id": "a", "method": "m", "agent": "blue_1", "step": 3, "truth": None},
              {"case_id": "b", "method": "m", "agent": "blue_0", "step": 3, "truth": None}]
@@ -317,4 +318,15 @@ def test_compare_judge_runs_reads_twin_control(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "p.jsonl"), "--twin", str(tmp_path / "t.jsonl")])
     compare_judge_runs.main()
     line = capsys.readouterr().out.splitlines()[-1].split()
-    assert line[3:8] == ["2", "50%", "0%", "50%", "1/2"]
+    assert line[3:9] == ["2", "50%", "0%", "50%", "1/2", "0/1"]
+
+
+def test_old_rules_text_is_converted_to_the_rulebook_text():
+    from cc4lab.judge.textlog import RULES_TEXT, RULES_TEXT_V1
+
+    old = {"id": "x", "view": "blue", "include_rules": True, "preamble": "intro\n\n" + RULES_TEXT_V1, "steps": []}
+    new = C.with_view(old, view="blue", include_rules=True)
+    assert RULES_TEXT in new["preamble"] and RULES_TEXT_V1 not in new["preamble"]
+    assert RULES_TEXT_V1 in old["preamble"]  # the input is not modified
+    assert C.with_view(old, include_rules=False)["preamble"] == "intro"
+    assert "R3 Contain was dropped" in RULES_TEXT and "R4 Restore" in RULES_TEXT

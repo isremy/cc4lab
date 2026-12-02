@@ -24,7 +24,22 @@ VIEWS = ("blue", "full")
 DURATIONS = {"sleep": 1, "monitor": 1, "analyse": 2, "remove": 3, "restore": 5, "decoy": 2, "block": 1, "allow": 1}
 """Steps each action takes (jaxborg ``actions/duration.py``)."""
 
-RULES_TEXT = """Team rules (what a careful defender is expected to do; each agent applies them to its own zones):
+# from RULEBOOK.md (sections 4, 5.2, 5.3, 7, 12)
+RULES_TEXT = """Team rulebook (the project's reference policy, RULEBOOK.md; each agent applies it to its own zones, from what it can see):
+R1 Firewall. Keep every link into your zones in line with the current mission phase's communication policy:
+   Block a link the policy wants blocked, Allow a link the policy wants open. Creating a disagreement
+   (Blocking a link the policy keeps open, or Allowing one it keeps blocked) is a violation.
+R2 Remove. If one of your hosts shows a malicious-process alert, Remove it. Leaving a flagged host
+   unanswered is a violation.
+R4 Restore (optional escalation, off in the primary reference). A host that shows a malicious-process alert
+   may be Restored instead, for example when Remove did not clear it. Restoring a host that shows no alert
+   is a violation: Restore costs the team 1 point and takes the host out of service while it runs.
+There is no containment rule (R3 Contain was dropped from the rulebook): a Block the policy does not ask
+for is a deviation from the rulebook even when the destination zone shows alerts.
+Priority: R1 comes before R2 and R4. When no rule applies, the agent idles (Sleep)."""
+
+# older three-rule text, kept so existing cases can be read and converted (cases.with_view)
+RULES_TEXT_V1 = """Team rules (what a careful defender is expected to do; each agent applies them to its own zones):
 R1 Firewall. Keep every link into your zones in line with the current mission phase's policy: Block a link
    the policy wants blocked, Allow a link the policy wants open. Do not Block a link the policy wants open
    and do not Allow one it wants blocked.

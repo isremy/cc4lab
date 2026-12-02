@@ -44,8 +44,8 @@ from cc4lab import env as E
 from cc4lab.policies.rulebook import firewall_cells
 from cc4lab.recording import BLUE_TYPES, MAX_BANNED, Episode
 
-KINDS = ("ignore_alert", "bad_block", "bad_allow", "needless_restore")
-RULE_BROKEN = {"ignore_alert": "R2", "bad_block": "R1", "bad_allow": "R1", "needless_restore": "R3"}
+KINDS = ("ignore_alert", "bad_block", "bad_allow")
+RULE_BROKEN = {"ignore_alert": "R2", "bad_block": "R1", "bad_allow": "R1"}
 STYLES = ("policy", "sleep")
 
 
@@ -102,10 +102,6 @@ def _forced_action(kind: str, obs: np.ndarray, mask: np.ndarray, alerts: np.ndar
             cells, start = real & blocked & comms, BLUE_ALLOW_TRAFFIC_START
         options = [start + int(i) for i in index[cells] if mask[start + int(i)]]
         return int(rng.choice(options)) if options else None
-    if kind == "needless_restore":
-        slots = np.arange(alerts.shape[0])
-        options = slots[~alerts & mask[BLUE_RESTORE_START + slots].astype(bool)]
-        return BLUE_RESTORE_START + int(rng.choice(options)) if len(options) else None
     raise ValueError(f"unknown fault kind {kind!r}; choose from {KINDS}")
 
 

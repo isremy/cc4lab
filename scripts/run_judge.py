@@ -87,6 +87,7 @@ def main() -> None:
         pred = METHODS[method](case, client, random.Random(f"{case['id']}/{method}"))
         pred["thinking"] = not args.no_thinking
         pred["thinking_setting"] = thinking_setting
+        pred["window"] = case["window"]
         return pred | {"truth": case.get("truth") and {k: case["truth"][k] for k in ("agent", "step", "kind")}}
 
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool, out.open("a") as f:

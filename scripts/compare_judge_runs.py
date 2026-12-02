@@ -33,7 +33,7 @@ def main() -> None:
     if args.twin and len(args.twin) != len(args.runs):
         raise SystemExit("give one --twin file per runs file, in the same order")
 
-    print(f"{'file / method':<64} {'n':>3} {'agent':>6} {'+step=0':>8} {'+step<=5':>9} {'twin same agent':>16}  picks")
+    print(f"{'file / method':<64} {'n':>3} {'agent':>6} {'+step=0':>8} {'+step<=5':>9} {'twin same agent':>16} {'first 5 steps':>14}  picks")
     for i, path in enumerate(args.runs):
         twins = load(args.twin[i]) if args.twin else {}
         for method, preds in load(path).items():
@@ -47,10 +47,12 @@ def main() -> None:
             both5 = sum(a and near(p, 5) for a, p in zip(agent, rows))
             tw = [twins[method][p["case_id"]]["agent"] == p["truth"]["agent"] for p in rows
                   if p["case_id"] in twins.get(method, {})]
+            placed = [p["step"] - p["window"][0] < 5 for p in rows if p.get("window") and p["step"] is not None]
+            early = f"{sum(placed)}/{len(placed)}" if placed else "-"
             picks = " ".join(f"{a or 'none'}:{c}" for a, c in sorted(Counter(p["agent"] for p in rows).items(), key=lambda x: str(x[0])))
             pct = lambda x: f"{100 * x / n:.0f}%"  # noqa: E731
             print(f"{(path.stem + ' / ' + method)[-64:]:<64} {n:>3} {pct(sum(agent)):>6} {pct(both0):>8} {pct(both5):>9} "
-                  f"{(f'{sum(tw)}/{len(tw)}' if tw else '-'):>16}  {picks}")
+                  f"{(f'{sum(tw)}/{len(tw)}' if tw else '-'):>16} {early:>14}  {picks}")
 
 
 if __name__ == "__main__":

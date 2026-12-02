@@ -107,7 +107,7 @@ def with_view(case: dict, *, view: str | None = None, include_rules: bool | None
     Start from a case built with ``view="full"`` and the rules. The text equals what ``build_case``
     renders with those options. A case that carries ``textlog.RULES_TEXT_V1`` comes out with ``RULES_TEXT``.
     """
-    from cc4lab.judge.textlog import RULES_TEXT  # imports JAX
+    from cc4lab.judge.textlog import RULES_TEXT, RULES_TEXT_V1  # imports JAX
 
     out = dict(case)
     pre, steps = case["preamble"], case["steps"]
@@ -121,9 +121,14 @@ def with_view(case: dict, *, view: str | None = None, include_rules: bool | None
     if include_rules is not None and include_rules != case["include_rules"]:
         if include_rules:
             raise ValueError("cannot add the rules to a case built without them")
-        if "\n\n" + RULES_TEXT not in pre:
+        for text in (RULES_TEXT, RULES_TEXT_V1):
+            if "\n\n" + text in pre:
+                pre = pre.replace("\n\n" + text, "")
+                break
+        else:
             raise ValueError("rules text not found in the preamble")
-        pre = pre.replace("\n\n" + RULES_TEXT, "")
         out["include_rules"] = False
+    elif case["include_rules"] and RULES_TEXT_V1 in pre:  # older case: use the current rulebook text
+        pre = pre.replace(RULES_TEXT_V1, RULES_TEXT)
     out["preamble"], out["steps"] = pre, steps
     return out
