@@ -50,6 +50,7 @@ def main() -> None:
                          "(all_at_once_calibrated must be named)")
     ap.add_argument("--provider", default="dry", choices=clients.PROVIDERS, help="dry (default) calls no model")
     ap.add_argument("--model", help="model id (required for every provider except dry)")
+    ap.add_argument("--max-tokens", type=int, default=16000, help="output token limit per call (thinking included)")
     ap.add_argument("--effort", help="thinking effort passed to the model (low, medium, high, ...); default: the model's own")
     think = ap.add_mutually_exclusive_group()
     think.add_argument("--no-thinking", action="store_true",
@@ -67,7 +68,7 @@ def main() -> None:
         methods += list(LLM_METHODS) if m == "all" else list(BASELINES) if m == "baselines" else [m]
     methods = list(dict.fromkeys(methods))
     cases = [c for c in load_cases(args.cases) if "steps" in c][: args.max_cases]
-    client = clients.make_client(args.provider, args.model, effort=args.effort, region=args.region,
+    client = clients.make_client(args.provider, args.model, effort=args.effort, region=args.region, max_tokens=args.max_tokens,
                                  thinking=False if args.no_thinking else True if args.thinking else None)
     tag = f"{args.cases.stem if args.cases.is_file() else args.cases.name}__{client.provider}__{client.model.replace('/', '_')}"
     if args.effort:
