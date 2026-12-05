@@ -21,7 +21,7 @@ Per checkpoint and episode seed N (episode N is the one ``eval_checkpoint.py``, 
    ``jax.random.split(PRNGKey(20000 + N), K - 1)``.
 4. Exact Shapley and leave-one-out per key, for both cost modes (one rollout gives both).
 
-Outputs under ``--out-dir`` (default ``results/main_run/``, gitignored):
+Outputs under ``--out-dir`` (default ``results/main_run/``):
 
 - ``branches/<branch_id>__<reference>.json``: one self-contained record per branch and reference
   (schema ``cc4lab.main_attribution/1``): provenance (cc4lab and jaxborg commits, checkpoint path

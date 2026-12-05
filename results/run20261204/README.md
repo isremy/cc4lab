@@ -3,7 +3,7 @@
 Output of `scripts/main_attribution.py` at cc4lab `ef1288a`, jaxborg `b85bc32`, on CPU (macOS). Findings:
 `NOTES.md`, "Main attribution run".
 
-- **Branches:** trained checkpoints seeds 42-45 (500k steps; in `data/checkpoints/`) x episode
+- **Branches:** trained checkpoints seeds 42-45 (500k steps; in `results/checkpoints/`) x episode
   seeds 0 and 1 x the worst 20-step window by total reward; branch 20 steps before the window, evaluate
   through it plus 50 steps (shorter where the episode ends). Episode `N` uses `PRNGKey(N)` for reset and
   step keys, as `eval_checkpoint.py`, `violation_rates.py`, `visualize_run.py` and the judge recorder do.
@@ -24,5 +24,5 @@ Contents:
   attempt, stopped after its first file (`default_seed42_ep0_w0__L1.json`, kept and reused).
 
 Re-simulating a branch needs the checkpoint, the jaxborg pin and CPU. The checkpoints are in
-`data/checkpoints/` (their sha256 match `provenance.checkpoint_sha256` in every record; the records'
+`results/checkpoints/` (their sha256 match `provenance.checkpoint_sha256` in every record; the records'
 `checkpoint` path is where the file lived on the machine that ran it).
