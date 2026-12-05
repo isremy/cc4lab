@@ -564,3 +564,23 @@ def test_a_fault_that_does_not_take_effect_is_rejected_not_fatal(world):
     on_busy = P.Fault(fault.kind, agent, busy[0], fault.actions)  # a busy agent ignores the forced Block
     with pytest.raises(P.PlantingFailed, match="did not run"):
         P.measure_harm(record, 0, on_busy, horizon=20, n_futures=0, clean=clean)
+
+
+def test_ranked_audit_instead_keeps_the_proposed_action_per_candidate():
+    case = {"id": "c", "window": [10, 20], "agents": ["blue_0", "blue_1"], "preamble": "", "truth": None,
+            "steps": [{"t": t, "text": f"Step {t}"} for t in range(10, 20)]}
+
+    class Client:
+        provider, model = "test", "scripted"
+
+        def complete(self, system, parts, question, *, cache=False):
+            assert '"instead"' in question
+            return clients.Reply(json.dumps({"candidates": [
+                {"agent": "blue_1", "step": 12, "instead": "Allow a->b", "reason": "x"},
+                {"agent": "blue_0", "step": 15, "reason": "no action given"},
+                {"agent": "blue_1", "step": 99, "instead": "Sleep", "reason": "outside the window"}]}), 1, 1, 0)
+
+    out = methods.ranked_audit_instead(case, Client())
+    assert out["candidates"] == [["blue_1", 12], ["blue_0", 15]]
+    assert out["alternatives"] == ["Allow a->b", None]
+    assert "alternatives" not in methods.ranked_audit(case, type("C", (Client,), {"complete": lambda self, *a, **k: clients.Reply("{}", 1, 1, 0)})())

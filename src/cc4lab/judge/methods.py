@@ -10,6 +10,7 @@
 * ``chunked``       one call per 10-step stretch, then one call to choose among the findings.
 * ``hybrid``        ``all_at_once`` for the agent, then ``step_by_step`` over that agent's decisions.
 * ``ranked``        one call for the five most suspect decisions in order; the verdict is the first.
+* ``ranked_audit_instead``  the audited ten-entry list, each entry with the action the agent should have taken.
 
 Baselines without an LLM: ``random_guess``, ``first_violation`` (first agent and step flagged by
 ``cc4lab.rules``) and ``longest_sleep_run`` (longest run of Sleeps in the log; scores well only
@@ -371,8 +372,19 @@ AUDIT = (
 )
 
 
-def ranked(case: dict, client, rng: random.Random | None = None, k: int = 5, audit: bool = False, name: str = "ranked") -> dict:
-    """One call for the ``k`` most suspect decisions, most suspect first. ``candidates`` holds the list; the verdict is its first entry."""
+INSTEAD = (
+    "For each decision also give the action the agent should have taken at that step instead, written as the log "
+    "writes actions (for example \"Allow zone_a->zone_b\", \"Block zone_a->zone_b\", \"Remove <host>\", "
+    "\"Restore <host>\", \"Analyse <host>\" or \"Sleep\").\n"
+)
+
+
+def ranked(case: dict, client, rng: random.Random | None = None, k: int = 5, audit: bool = False, name: str = "ranked",
+           instead: bool = False) -> dict:
+    """One call for the ``k`` most suspect decisions, most suspect first. ``candidates`` holds the list; the verdict is its first entry.
+
+    With ``instead`` each candidate also names the action the agent should have taken; ``alternatives`` holds them in list order.
+    """
     del rng
     tally = _Tally(client)
     start, stop = case["window"]
@@ -382,20 +394,25 @@ def ranked(case: dict, client, rng: random.Random | None = None, k: int = 5, aud
         + f"List the {k} decisions most likely to be responsible for avoidable loss, the most likely first. Each is one "
         "agent at one step (the step number as printed in the log); it can be something the agent did or something it "
         "failed to do. Spread the list over different agents or steps where the evidence allows.\n"
-        'Answer with JSON only: {"candidates": [{"agent": "blue_N", "step": <number>, "reason": "one short sentence"}, ...]}'
+        + (INSTEAD if instead else "")
+        + 'Answer with JSON only: {"candidates": [{"agent": "blue_N", "step": <number>, '
+        + ('"instead": "action", ' if instead else "")
+        + '"reason": "one short sentence"}, ...]}'
     )
     reply = client.complete(SYSTEM, [case["preamble"], "Log:\n" + log_text(case)], question)
     tally.calls, tally.inp, tally.out, tally.cached = 1, reply.input_tokens, reply.output_tokens, reply.cached_tokens
     tally.raw.append(reply.text)
-    candidates = []
-    for m in re.finditer(r'"agent"\s*:\s*"(blue_\d+)"\s*,\s*"step"\s*:\s*"?(-?\d+)', reply.text):
+    candidates, alternatives = [], []
+    pattern = r'"agent"\s*:\s*"(blue_\d+)"\s*,\s*"step"\s*:\s*"?(-?\d+)"?(?:\s*,\s*"instead"\s*:\s*"([^"]*)")?'
+    for m in re.finditer(pattern, reply.text):
         agent, step = _agent(m.group(1), case), _step(m.group(2), case)
         if agent and step is not None and [agent, step] not in candidates:
             candidates.append([agent, step])
-    candidates = candidates[:k]
+            alternatives.append((m.group(3) or "").strip() or None)
+    candidates, alternatives = candidates[:k], alternatives[:k]
     tally.bad += not candidates
     agent, step = candidates[0] if candidates else (None, None)
-    return tally.result(name, case, agent, step) | {"candidates": candidates}
+    return tally.result(name, case, agent, step) | {"candidates": candidates} | ({"alternatives": alternatives} if instead else {})
 
 
 def ranked10(case: dict, client, rng: random.Random | None = None) -> dict:
@@ -405,6 +422,11 @@ def ranked10(case: dict, client, rng: random.Random | None = None) -> dict:
 def ranked_audit(case: dict, client, rng: random.Random | None = None) -> dict:
     """``ranked`` with a fixed order of work: check actions against the rulebook, weigh what each deviation cost, rank."""
     return ranked(case, client, rng, k=10, audit=True, name="ranked_audit")
+
+
+def ranked_audit_instead(case: dict, client, rng: random.Random | None = None) -> dict:
+    """``ranked_audit`` where each candidate also names the action the agent should have taken instead."""
+    return ranked(case, client, rng, k=10, audit=True, name="ranked_audit_instead", instead=True)
 
 
 def audit_rerank(case: dict, client, rng: random.Random | None = None) -> dict:
@@ -512,6 +534,7 @@ METHODS = {
     "ranked": ranked,
     "ranked10": ranked10,
     "ranked_audit": ranked_audit,
+    "ranked_audit_instead": ranked_audit_instead,
     "audit_rerank": audit_rerank,
     "random_guess": random_guess,
     "first_violation": first_violation,
