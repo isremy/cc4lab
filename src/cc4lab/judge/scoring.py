@@ -4,8 +4,8 @@
 * step accuracy within k: the predicted step is at most k steps from the planted one.
 * both within k: agent right and step within k.
 
-A missing prediction counts as wrong. Chance levels are those of a uniform guess over the case's
-agents and window steps.
+A missing prediction counts as wrong: every planted case is in the denominator, answered or not.
+Chance levels are those of a uniform guess over the case's agents and window steps.
 """
 
 from __future__ import annotations
@@ -22,12 +22,16 @@ def _chance_step(case: dict, k: int) -> float:
 
 
 def score(cases: list[dict], predictions: list[dict], tolerances=TOLERANCES) -> dict:
-    """Aggregate scores for one method. Cases without ground truth are skipped; unanswered cases count as wrong."""
+    """Aggregate scores for one method. Cases without ground truth are skipped; a planted case with no
+    prediction (``missing``) or with no agent and step (``unanswered``) counts as wrong."""
     by_id = {p["case_id"]: p for p in predictions}
-    labelled = [c for c in cases if c.get("truth") and c["id"] in by_id]
-    n = len(labelled)
-    if n == 0:
+    labelled = [c for c in cases if c.get("truth")]
+    if not any(c["id"] in by_id for c in labelled):
         return {"n": 0}
+    blank = {"agent": None, "step": None}
+    missing = sum(c["id"] not in by_id for c in labelled)
+    by_id = {c["id"]: by_id.get(c["id"], blank) for c in labelled}
+    n = len(labelled)
     agent_hits, step_hits, both_hits = 0, dict.fromkeys(tolerances, 0), dict.fromkeys(tolerances, 0)
     for case in labelled:
         pred, truth = by_id[case["id"]], case["truth"]
@@ -45,7 +49,9 @@ def score(cases: list[dict], predictions: list[dict], tolerances=TOLERANCES) -> 
     n_agents = len(labelled[0]["agents"])
     out = {
         "n": n,
-        "unanswered": sum(by_id[c["id"]]["agent"] is None and by_id[c["id"]]["step"] is None for c in labelled),
+        "missing": missing,
+        "unanswered": sum(by_id[c["id"]] is not blank and by_id[c["id"]]["agent"] is None and by_id[c["id"]]["step"] is None
+                          for c in labelled),
         "agent": rate(agent_hits) | {"chance": 1 / n_agents},
         "step": {}, "both": {},
     }
@@ -74,7 +80,7 @@ def format_table(name: str, s: dict) -> str:
     if not s.get("n"):
         return f"{name}: no labelled cases with predictions"
     pct = lambda r: f"{100 * r['rate']:5.1f}% +/- {100 * r['se']:4.1f} (chance {100 * r['chance']:4.1f}%)"  # noqa: E731
-    lines = [f"{name}: {s['n']} cases, {s['unanswered']} unanswered, {s['parse_failures']} unreadable replies",
+    lines = [f"{name}: {s['n']} cases, {s['missing']} without a prediction, {s['unanswered']} unanswered, {s['parse_failures']} unreadable replies",
              f"  agent accuracy          {pct(s['agent'])}"]
     for k in s["step"]:
         lines.append(f"  step within {k:<2}          {pct(s['step'][k])}")

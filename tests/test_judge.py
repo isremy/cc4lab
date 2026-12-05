@@ -468,3 +468,99 @@ def test_retry_follows_what_the_request_sent_not_the_shared_flag():
     client._client = type("K", (), {"chat": type("Ch", (), {"completions": Completions()})})
     client.provider, client.model, client.effort, client.max_tokens, client.thinking, client._legacy = "openai", "m", None, 10, None, False
     assert client.complete("s", ["p"], "q").text == "ok"
+
+
+# fixes from the second review of the judge pipeline
+
+
+def _script(name):
+    import importlib
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    return importlib.import_module(name)
+
+
+def test_scoring_counts_a_missing_prediction_as_wrong():
+    cases = [fake_case() | {"id": f"c{i}"} for i in range(4)] + [dict(fake_case(), id="twin", truth=None)]
+    preds = [{"case_id": "c0", "agent": "blue_3", "step": 117}, {"case_id": "c1", "agent": None, "step": None}]
+    s = scoring.score(cases, preds)
+    assert s["n"] == 4 and s["missing"] == 2 and s["unanswered"] == 1
+    assert s["agent"]["rate"] == 0.25 and s["both"][0]["rate"] == 0.25
+    assert "2 without a prediction" in scoring.format_table("x", s)
+    assert scoring.score(cases, []) == {"n": 0}
+
+
+def test_compare_judge_runs_with_cases_counts_missing_rows_as_wrong(tmp_path, capsys, monkeypatch):
+    import sys
+
+    compare_judge_runs = _script("compare_judge_runs")
+    folder = tmp_path / "cases"
+    for i in range(4):
+        C.save_case(fake_case() | {"id": f"c{i}"}, folder)
+    truth = fake_case()["truth"]
+    rows = [{"case_id": f"c{i}", "method": "m", "agent": "blue_3", "step": 117, "truth": truth, "window": [100, 140]}
+            for i in range(2)]
+    (tmp_path / "p.jsonl").write_text("\n".join(map(json.dumps, rows)))
+    monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "p.jsonl")])
+    compare_judge_runs.main()
+    assert capsys.readouterr().out.splitlines()[-1].split()[3:5] == ["2", "100%"]
+    monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "p.jsonl"), "--cases", str(folder)])
+    compare_judge_runs.main()
+    line = capsys.readouterr().out.splitlines()[-1].split()
+    assert line[3:5] == ["4", "50%"] and line[11] == "2/4"
+
+
+def test_shapley_blames_no_agent_on_a_tie_and_scores_over_every_planted_case():
+    soc = _script("shapley_on_cases")
+    assert soc.blame(np.array([3.0, -2.0, 0.0, 1.0, 5.0])) == "blue_1"
+    assert soc.blame(np.zeros(5)) is None  # nobody mattered: not blue_0
+    assert soc.blame(np.array([0.0, -4.0, 1.0, -4.0 + 1e-5, 2.0])) is None
+    cases = [fake_case() | {"id": f"c{i}"} for i in range(4)] + [dict(fake_case(), id="twin", truth=None)]
+    rows = [{"case_id": "c0", "agent": "blue_3"}, {"case_id": "c1", "agent": None}, {"case_id": "twin", "agent": None}]
+    assert soc.summarize(rows, cases) == {"n": 4, "missing": 2, "no_agent": 1, "hits": 1}
+
+
+def test_shapley_settings_written_before_cost_mode_count_as_raw():
+    soc = _script("shapley_on_cases")
+    now = {"reference": "L2", "keys": 4, "policy": "L2", "cost_mode": "raw"}
+    old = {"reference": "L2", "keys": 4, "policy": "L2"}
+    assert soc.same_settings(old, now) and soc.same_settings(now, now)
+    assert not soc.same_settings(old, now | {"cost_mode": "busy_corrected"})
+    assert not soc.same_settings(old | {"keys": 8}, now)
+
+
+def test_shapley_on_cases_values_match_the_attribution_pipeline(world):
+    """Without a planted fault, the script's coalition values are rollout.make_coalition_returns_fn's, in both cost modes."""
+    from cc4lab.attribution import coalition_masks
+    from cc4lab.recording import MAX_BANNED
+
+    soc = _script("shapley_on_cases")
+    env, policy, _, clean = world
+    reference, horizon, start = soc.REFERENCES["L5"], 30, 200  # L5 can Restore, so the refund is exercised
+    key = jax.random.PRNGKey(0)
+    none = -np.ones((E.EPISODE_LENGTH, E.N_BLUE), dtype=np.int32)
+    banned = -np.ones((E.EPISODE_LENGTH, E.N_BLUE, MAX_BANNED), dtype=np.int32)
+    prefix, values = soc.make_fns(env, policy, reference, horizon)
+    state = prefix(clean.state0, key, none, banned, jax.numpy.int32(start))
+    assert int(state.state.time) == start
+    masks = jax.numpy.asarray(coalition_masks(E.N_BLUE)[[0, 5, 18, 31]])
+    keys = jax.numpy.stack([key, jax.random.PRNGKey(7)])
+    raw, refunds = (np.asarray(x) for x in values(state, keys, none, banned, masks))
+    assert raw[-1, 0] == pytest.approx(clean.steps["reward"][start : start + horizon].sum())
+    for mode, mine in (("raw", raw), ("busy_corrected", raw + refunds)):
+        theirs = np.asarray(R.make_coalition_returns_fn(env, policy, reference, horizon, cost_mode=mode)(state, keys, masks))
+        np.testing.assert_allclose(mine, theirs, atol=1e-4, err_msg=mode)
+
+
+def test_a_fault_that_does_not_take_effect_is_rejected_not_fatal(world):
+    env, _, record, clean = world
+    agent = 4
+    step = int(P.candidate_steps(env, clean, "bad_block", agent, 100, 300)[0])
+    fault = P.make_fault(env, clean, "bad_block", agent, step, np.random.default_rng(0))
+    busy = [int(t) for t in np.nonzero(clean.steps["busy"][:, agent])[0] if 1 <= t < E.EPISODE_LENGTH - 1]
+    if not busy:
+        pytest.skip("agent 4 is never busy in this episode")
+    on_busy = P.Fault(fault.kind, agent, busy[0], fault.actions)  # a busy agent ignores the forced Block
+    with pytest.raises(P.PlantingFailed, match="did not run"):
+        P.measure_harm(record, 0, on_busy, horizon=20, n_futures=0, clean=clean)

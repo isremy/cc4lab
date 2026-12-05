@@ -64,6 +64,12 @@ def make_rollout_fn(env, policy: Policy, n_steps: int):
     return jax.jit(lambda state, key: rollout(env, policy, state, key, n_steps))
 
 
+def busy_restore_count(actions: jax.Array, busy: jax.Array) -> jax.Array:
+    """Restores in ``actions`` submitted by agents that were ``busy``, summed over the last (agent) axis."""
+    is_restore = (actions >= BLUE_RESTORE_START) & (actions < BLUE_RESTORE_END)
+    return (is_restore & busy).sum(axis=-1)
+
+
 def ignored_restore_count(traj: Trajectory) -> jax.Array:
     """``(T,)`` Restores submitted by agents that were busy: ignored by the env but still charged -1.
 
@@ -71,8 +77,7 @@ def ignored_restore_count(traj: Trajectory) -> jax.Array:
     (``rewards.py``, intentional CybORG parity), so coalition masking can change
     the cost without changing the simulation (see NOTES.md).
     """
-    is_restore = (traj.actions >= BLUE_RESTORE_START) & (traj.actions < BLUE_RESTORE_END)
-    return (is_restore & traj.busy).sum(axis=-1)
+    return busy_restore_count(traj.actions, traj.busy)
 
 
 def make_coalition_returns_fn(

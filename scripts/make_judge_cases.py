@@ -119,8 +119,13 @@ def main() -> None:
             if fault is None:
                 manifest["rejected"].append({"seed": seed, "kind": kind, "agent": agent, "step": None, "why": "cannot be planted"})
                 continue
-            harm = P.measure_harm(record, seed, fault, horizon=args.horizon, n_futures=args.futures, clean=clean,
-                                  min_actual=args.min_harm)
+            try:
+                harm = P.measure_harm(record, seed, fault, horizon=args.horizon, n_futures=args.futures, clean=clean,
+                                      min_actual=args.min_harm)
+            except P.PlantingFailed as e:
+                manifest["rejected"].append(fault.to_json() | {"seed": seed, "why": f"did not take effect: {e}"})
+                print(f"  rejected  {kind} by blue_{agent} at step {fault.step}: {e}")
+                continue
             planted = harm.pop("episode")
             summary = f"{kind} by blue_{agent} at step {fault.step}: cost {harm['actual']:.0f} (other futures {harm.get('mean', float('nan')):.1f})"
             if harm["actual"] < args.min_harm or harm.get("mean", args.min_harm) < args.min_harm:
