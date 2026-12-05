@@ -411,6 +411,10 @@ def test_agent_name_with_trailing_characters_is_not_read_as_an_agent():
     case = {"agents": [f"blue_{i}" for i in range(5)]}
     assert methods._agent("blue_1backup", case) is None and methods._agent("xblue_1", case) is None
     assert methods._agent("blue_1", case) == "blue_1" and methods._agent("It was blue_1.", case) == "blue_1"
+    # the same holds when the reply's JSON is broken and the fields are read one by one
+    broken = '{{"agent": "{}", "step": 5, "reason": "an "unescaped" quote"}}'
+    assert "agent" not in methods._find_json(broken.format("blue_1backup"))
+    assert methods._find_json(broken.format("blue_1"))["agent"] == "blue_1"
 
 
 def test_case_hash_of_the_rule_checking_baseline_follows_the_rule_events():

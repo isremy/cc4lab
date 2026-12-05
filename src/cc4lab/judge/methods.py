@@ -34,7 +34,7 @@ VIOLATION_FLAGS = ("firewall_unaddressed", "firewall_violating", "incident_unadd
 
 
 _LOOSE = {
-    "agent": re.compile(r'"agent"\s*:\s*"?(blue_\d+|null)'),
+    "agent": re.compile(r'"agent"\s*:\s*"?(blue_\d+(?!\w)|null)'),  # blue_1backup is not blue_1
     "step": re.compile(r'"step"\s*:\s*"?(-?\d+)'),
     "mistake": re.compile(r'"mistake"\s*:\s*"?(true|false)', re.IGNORECASE),
     "half": re.compile(r'"half"\s*:\s*"(first|second)"', re.IGNORECASE),
