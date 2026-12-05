@@ -9,9 +9,15 @@
     uv run --with anthropic python scripts/run_judge.py CASES --method all_at_once --provider anthropic --model MODEL
     uv run --with anthropic python scripts/run_judge.py CASES --method all_at_once --provider bedrock --model MODEL --region us-east-1
 
-Methods: all_at_once, step_by_step, binary_search (LLM judges); random_guess, first_violation,
+Methods: all_at_once, step_by_step, binary_search (LLM judges); all_at_once_calibrated (all_at_once
+that may answer "no clear mistake" and gives a confidence); random_guess, first_violation,
 longest_sleep_run (baselines, no LLM). ``--method all`` runs the three LLM judges, ``--method baselines``
-the three baselines. step_by_step makes one call per log step; try it with ``--max-cases`` first.
+the three baselines; all_at_once_calibrated runs only when named. step_by_step makes one call per log
+step; try it with ``--max-cases`` first.
+
+On cases with nothing planted (clean twins from ``make_clean_twins.py``, or ``--natural`` cases) there
+is nothing to score; the summary gives instead how many verdicts named no agent. For
+all_at_once_calibrated on the clean twins, that is how often it rightly said "no clear mistake".
 
 To compare models, give all of them the same thinking setting (``--no-thinking``, ``--thinking`` or
 the same ``--effort``). Without a flag the run is tagged ``model default``. A setting the server
@@ -39,7 +45,9 @@ BASELINES = ("random_guess", "first_violation", "longest_sleep_run")
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cases", type=Path, help="folder of case JSON files (from make_judge_cases.py), or one file")
-    ap.add_argument("--method", action="append", required=True, choices=[*METHODS, "all", "baselines"])
+    ap.add_argument("--method", action="append", required=True, choices=[*METHODS, "all", "baselines"],
+                    help="repeatable; all = the three LLM judges, baselines = the three baselines "
+                         "(all_at_once_calibrated must be named)")
     ap.add_argument("--provider", default="dry", choices=clients.PROVIDERS, help="dry (default) calls no model")
     ap.add_argument("--model", help="model id (required for every provider except dry)")
     ap.add_argument("--effort", help="thinking effort passed to the model (low, medium, high, ...); default: the model's own")
@@ -120,6 +128,10 @@ def main() -> None:
         preds = [p for (cid, m), p in done.items() if m == method]
         s = scoring.score(cases, preds)
         print(scoring.format_table(method, s))
+        u = scoring.no_agent_named(cases, preds)
+        if u["n"]:
+            print(f"  {u['n']} cases with nothing planted: {u['no_agent']} verdicts named no agent"
+                  + (f", {u['abstained']} of them \"no clear mistake\"" if method == "all_at_once_calibrated" else ""))
         if s.get("n") and s["calls"]:
             cost = clients.cost_usd(args.model or "", s["input_tokens"], s["output_tokens"]) if args.provider != "dry" else None
             if cost is not None:

@@ -58,6 +58,18 @@ def score(cases: list[dict], predictions: list[dict], tolerances=TOLERANCES) -> 
     return out
 
 
+def no_agent_named(cases: list[dict], predictions: list[dict]) -> dict:
+    """On cases with nothing planted (no ``truth``): how many verdicts named no agent.
+
+    ``abstained`` counts the ``all_at_once_calibrated`` answers "no clear mistake"; ``no_agent`` also
+    counts step_by_step finding no mistake and replies that could not be read.
+    """
+    by_id = {p["case_id"]: p for p in predictions}
+    preds = [by_id[c["id"]] for c in cases if not c.get("truth") and c["id"] in by_id]
+    return {"n": len(preds), "no_agent": sum(p["agent"] is None for p in preds),
+            "abstained": sum(bool(p.get("abstained")) for p in preds)}
+
+
 def format_table(name: str, s: dict) -> str:
     if not s.get("n"):
         return f"{name}: no labelled cases with predictions"

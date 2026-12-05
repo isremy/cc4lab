@@ -315,13 +315,38 @@ def test_compare_judge_runs_reads_twin_control(tmp_path, capsys, monkeypatch):
     rows = [{"case_id": "a", "method": "m", "agent": "blue_1", "step": 12, "truth": truth, "window": [0, 60]},
             {"case_id": "b", "method": "m", "agent": "blue_2", "step": None, "truth": truth}]
     twins = [{"case_id": "a", "method": "m", "agent": "blue_1", "step": 3, "truth": None},
-             {"case_id": "b", "method": "m", "agent": "blue_0", "step": 3, "truth": None}]
+             {"case_id": "b", "method": "m", "agent": None, "step": None, "truth": None, "abstained": True}]
     (tmp_path / "p.jsonl").write_text("\n".join(map(json.dumps, rows)))
     (tmp_path / "t.jsonl").write_text("\n".join(map(json.dumps, twins)))
     monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "p.jsonl"), "--twin", str(tmp_path / "t.jsonl")])
     compare_judge_runs.main()
     line = capsys.readouterr().out.splitlines()[-1].split()
-    assert line[3:9] == ["2", "50%", "0%", "50%", "1/2", "0/1"]
+    assert line[3:11] == ["2", "50%", "0%", "50%", "1/2", "0/1", "0/2", "1/2"]
+    # without twins the twin columns are empty
+    monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "p.jsonl")])
+    compare_judge_runs.main()
+    assert capsys.readouterr().out.splitlines()[-1].split()[7:11] == ["-", "0/1", "0/2", "-"]
+
+
+def test_judging_clean_twins_reports_how_often_no_agent_is_named(tmp_path, monkeypatch, capsys):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import run_judge
+
+    planted, twin = fake_case(), dict(fake_case(), id="twin", truth=None)
+    preds = [{"case_id": "fake", "agent": None, "step": None},
+             {"case_id": "twin", "agent": None, "step": None, "abstained": True}]
+    assert scoring.no_agent_named([planted, twin], preds) == {"n": 1, "no_agent": 1, "abstained": 1}
+    assert scoring.no_agent_named([planted], preds) == {"n": 0, "no_agent": 0, "abstained": 0}
+
+    cases = tmp_path / "twins"
+    C.save_case(twin, cases)
+    argv = ["x", str(cases), "--method", "all_at_once_calibrated", "--provider", "dry", "--out", str(tmp_path / "o.jsonl")]
+    monkeypatch.setattr(sys, "argv", argv)
+    run_judge.main()
+    # the dry run's empty reply is unreadable: no agent named, but not a "no clear mistake" answer
+    assert '1 cases with nothing planted: 1 verdicts named no agent, 0 of them "no clear mistake"' in capsys.readouterr().out
 
 
 def test_old_rules_text_is_converted_to_the_rulebook_text():
