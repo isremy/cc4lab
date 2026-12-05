@@ -91,16 +91,7 @@ install. cc4lab never needs them to run; two cases do:
   per agent) and `scripts/swap_decomposition.py` (an agent's marginal contribution split into LWF, ASF,
   RIA and Restore cost).
 
-  To watch an episode, `scripts/visualize_run.py` replays one with a run's model and writes a
-  self-contained HTML player (network map, blue/red actions, reward and compromise timelines,
-  policy-violating Block/Allow highlighted) to `<run>/viz/episode_<policy>_seed<N>.html`. Training
-  runs store no episodes, so it re-plays them; `--seed N` is the same episode the eval scripts score
-  as episode N. `--policy rulebook|random|sleep` replays a baseline on the same topology instead.
-  Deep-link a step with `#t=250`.
-
-  ```bash
-  uv run python scripts/visualize_run.py ~/cc4lab-exp/s43 --seed 0 --seed 1
-  ```
+  To watch an episode of a trained policy, see "Watching an episode" below.
 
   Only the `shared` architecture is supported by the loader. The sidecar's
   `git_commit` is the commit of the directory the trainer was launched from
@@ -163,6 +154,55 @@ efficiency; results are written to `results/attribution/` (gitignored).
 `--reference` (`sleep`, `rulebook`, or a rung such as `L2`; `L5` requires
 `--cost-mode busy_corrected`) and `--cost-mode` expose the design choices.
 See `NOTES.md`, "Coalition rollouts and the first end-to-end attribution".
+
+## Watching an episode
+
+`scripts/visualize_run.py` replays one episode and writes it as a self-contained HTML player: a
+single file with no external dependencies that opens in any browser and can be shared as is.
+Training runs store weights, not episodes, so the script plays the episode again. It uses the same
+reset key and step keys as `cc4lab.rollout`, so `--seed N` is the episode that `eval_checkpoint.py`
+and `action_mix.py` score as episode N.
+
+```bash
+# one episode of a trained run (a run directory holding one model_*.safetensors, searched recursively)
+uv run python scripts/visualize_run.py ~/cc4lab-exp/s43 --seed 0
+
+# several episodes; one HTML file each
+uv run python scripts/visualize_run.py ~/cc4lab-exp/s43 --seed 0 --seed 1 --seed 2
+
+# a baseline on the same topology and red randomness, for side-by-side comparison
+uv run python scripts/visualize_run.py ~/cc4lab-exp/s43 --seed 0 --policy rulebook
+
+# the model file itself, and output somewhere else (results/ is gitignored)
+uv run python scripts/visualize_run.py ~/cc4lab-exp/ippo_jax/default_seed42/model_default_seed42.safetensors \
+    --seed 0 --out-dir results/viz
+```
+
+| Option | Meaning |
+|---|---|
+| `RUN` | Run directory (must contain exactly one `model_*.safetensors`) or the `.safetensors` file. |
+| `--seed N` | Episode seed; repeat for several episodes (default 0). |
+| `--policy` | Who plays blue: `trained` (the run's model, default), `rulebook`, `random` or `sleep`. `rulebook` is the original firewall-only rulebook (R1), not the L2 reference used for attribution. The run's model is still needed for its directory and recipe. |
+| `--out-dir` | Output folder (default `<model dir>/viz/`, next to the run it shows). |
+
+Output: `episode_<policy>_seed<N>.html`, about 0.5 MB each. The script prints the episode's team
+return. The first episode of a call takes longer while JAX compiles.
+
+In the player:
+
+- **Map:** the subnets with their hosts. Each host is coloured by red's access (clean, user,
+  privileged), with rings for red sessions, detected activity and attempted impact. Decoys and
+  blocked links are marked, and each blue agent's badge sits on the subnets it defends. Hover a
+  host for its details. The legend under the timeline lists every mark.
+- **Side panel:** each blue agent's action at this step, decoded to its type and target. Busy agents
+  are shown finishing an earlier action. Block/Allow moves that break the mission phase's comms
+  policy are in magenta. The panel also shows red agents and a log of recent events.
+- **Timeline:** cumulative team return, reward per step, compromised hosts and one row of actions
+  per blue agent, over the whole episode. Click or drag on it to jump to a step.
+- **Keys:** space plays or pauses; ←/→ step by one (shift: by 10); Home/End go to the first or last
+  step. The speed menu sets 2 to 60 steps per second.
+- **Links to a step:** add `#t=<step>` to the file's URL (for example `episode_trained_seed0.html#t=250`)
+  to open the player at that step.
 
 ## LLM judges
 
