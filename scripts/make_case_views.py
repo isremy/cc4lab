@@ -12,12 +12,14 @@ import argparse
 import json
 from pathlib import Path
 
-from cc4lab.judge.cases import load_cases, save_case, with_view, write_manifest
+from cc4lab.judge.cases import load_cases, save_case, with_labels, with_view, write_manifest
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cases", type=Path, help="folder of cases built with --view full and the rules")
+    ap.add_argument("--labels", action="store_true",
+                    help="also write <set>__blue_rules_labels: the blue view with the rule checker's flags printed")
     ap.add_argument("--out", type=Path, help="parent folder for the four variants (default: next to the input)")
     args = ap.parse_args()
     cases = [c for c in load_cases(args.cases) if "steps" in c]
@@ -30,6 +32,12 @@ def main() -> None:
                 save_case(with_view(case, view=view, include_rules=rules), out)
             write_manifest(out, [c["id"] for c in cases], derived_from=str(args.cases), view=view, include_rules=rules)
             print(f"{len(cases)} cases -> {out}")
+    if args.labels:
+        out = parent / f"{stem}__blue_rules_labels"
+        for case in cases:
+            save_case(with_labels(with_view(case, view="blue")), out)
+        write_manifest(out, [c["id"] for c in cases], derived_from=str(args.cases), view="blue", include_rules=True, labels=True)
+        print(f"{len(cases)} cases -> {out}")
 
 
 if __name__ == "__main__":

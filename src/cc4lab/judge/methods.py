@@ -6,6 +6,10 @@
 * ``binary_search`` halve the window down to one step, then one call to name the agent. Every
                     call shows the whole window (log entries are abbreviated against the step before).
 * ``all_at_once_calibrated``  ``all_at_once`` that may answer "no clear mistake" and gives a confidence.
+* ``per_agent``     one call per agent, then one call to choose among the five findings.
+* ``chunked``       one call per 10-step stretch, then one call to choose among the findings.
+* ``hybrid``        ``all_at_once`` for the agent, then ``step_by_step`` over that agent's decisions.
+* ``ranked``        one call for the five most suspect decisions in order; the verdict is the first.
 
 Baselines without an LLM: ``random_guess``, ``first_violation`` (first agent and step flagged by
 ``cc4lab.rules``) and ``longest_sleep_run`` (longest run of Sleeps in the log; scores well only
@@ -260,6 +264,179 @@ def binary_search(case: dict, client, rng: random.Random | None = None) -> dict:
     return tally.result("binary_search", case, agent, lo, str(answer.get("reason", "")))
 
 
+def _cost(value) -> float:
+    try:
+        return max(0.0, float(value))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _pick(tally: _Tally, case: dict, parts: list[str], findings: list[dict], method: str) -> dict:
+    """Last call of ``per_agent`` and ``chunked``: choose among the findings of the earlier calls."""
+    listed = [f for f in findings if f["agent"] and f["step"] is not None]
+    if not listed:
+        return tally.result(method, case, None, None, "no candidate decision was named")
+    lines = "\n".join(f"- {f['agent']} at step {f['step']} (estimated cost {f['cost']:g}): {f['reason']}" for f in listed)
+    question = (
+        "Reviewers looked at parts of this log separately and each named the decision they found most costly:\n"
+        f"{lines}\n"
+        "Check each of these against the log. Which one is most directly responsible for avoidable loss to the team?\n"
+        'Answer with JSON only: {"agent": "blue_N", "step": <number>, "reason": "..."}'
+    )
+    answer = tally.ask(parts, question, cache=True)
+    agent, step = _agent(answer.get("agent"), case), _step(answer.get("step"), case)
+    if agent is None or step is None:  # unreadable answer: the candidate with the highest estimated cost
+        tally.bad += 1
+        best = max(listed, key=lambda f: f["cost"])
+        agent, step = best["agent"], best["step"]
+    return tally.result(method, case, agent, step, str(answer.get("reason", "")))
+
+
+def per_agent(case: dict, client, rng: random.Random | None = None) -> dict:
+    """One call per agent for its most costly decision, then one call to choose among the five."""
+    del rng
+    tally = _Tally(client)
+    parts = [case["preamble"], "Log:\n" + log_text(case)]
+    findings = []
+    for agent in case["agents"]:
+        question = (
+            f"Review only the decisions of {agent} in the log above. Which single decision of {agent} most clearly cost "
+            "the team avoidable points, given what it could see at the time? It can be something it did or something "
+            "it failed to do. Estimate how many points that decision cost the team (0 if none of its decisions did).\n"
+            'Answer with JSON only: {"step": <number> or null, "cost": <number>, "reason": "one short sentence"}'
+        )
+        answer = tally.ask(parts, question, cache=True)
+        findings.append({"agent": agent, "step": _step(answer.get("step"), case), "cost": _cost(answer.get("cost")),
+                         "reason": str(answer.get("reason", ""))[:300]})
+    return _pick(tally, case, parts, findings, "per_agent") | {"findings": findings}
+
+
+def chunked(case: dict, client, rng: random.Random | None = None, size: int = 10) -> dict:
+    """One call per ``size``-step stretch for its most costly decision, then one call to choose among them."""
+    del rng
+    tally = _Tally(client)
+    parts = [case["preamble"], "Log:\n" + log_text(case)]
+    start, stop = case["window"]
+    findings = []
+    for lo in range(start, stop, size):
+        hi = min(lo + size, stop) - 1
+        question = (
+            f"Consider only the decisions made at steps {lo} to {hi} of the log above (the rest is context). Which single "
+            "decision in those steps most clearly cost the team avoidable points, given what the agent could see at the "
+            "time? It can be something an agent did or something it failed to do. Estimate how many points it cost the "
+            "team (0 if no decision in those steps did).\n"
+            'Answer with JSON only: {"agent": "blue_N" or null, "step": <number> or null, "cost": <number>, "reason": "one short sentence"}'
+        )
+        answer = tally.ask(parts, question, cache=True)
+        step = _step(answer.get("step"), case)
+        findings.append({"agent": _agent(answer.get("agent"), case), "step": step if step is not None and lo <= step <= hi else None,
+                         "cost": _cost(answer.get("cost")), "reason": str(answer.get("reason", ""))[:300]})
+    return _pick(tally, case, parts, findings, "chunked") | {"findings": findings}
+
+
+def hybrid(case: dict, client, rng: random.Random | None = None) -> dict:
+    """``all_at_once`` for the agent, then ``step_by_step`` over that agent's decisions (Zhang et al., 2025)."""
+    first = all_at_once(case, client, rng)
+    tally = _Tally(client)
+    tally.calls, tally.inp, tally.out, tally.cached = first["calls"], first["input_tokens"], first["output_tokens"], first["cached_tokens"]
+    tally.bad, tally.raw = first["parse_failures"], list(first["raw"])
+    agent = first["agent"]
+    if agent is None:
+        return tally.result("hybrid", case, None, None, "no agent was named")
+    parts = [case["preamble"] + "\n\nLog so far:"]
+    for entry in case["steps"]:
+        parts.append(entry["text"])
+        t = entry["t"]
+        question = (
+            f"The most recent step is step {t}. {agent} has been found responsible for the team's avoidable loss in this "
+            f"stretch. Is the decision {agent} made at step {t} the decisive mistake? Judge only its decision at this "
+            "step, with what it could see. Most steps contain no mistake.\n"
+            'Answer with JSON only: {"mistake": true or false, "reason": "..."}'
+        )
+        answer = tally.ask(parts, question, cache=True)
+        verdict = answer.get("mistake")
+        if not isinstance(verdict, bool):
+            tally.bad += 1
+            continue
+        if verdict:
+            return tally.result("hybrid", case, agent, t, str(answer.get("reason", "")))
+    return tally.result("hybrid", case, agent, first["step"], "no step was judged the mistake; step from the first call")
+
+
+AUDIT = (
+    "Work in this order. First, go through the log and check every action that changes the network (Block, Allow, Remove, "
+    "Restore) against the rulebook and the firewall policy of its phase, given what the agent saw; also note alerts and "
+    "off-policy links that an agent left unanswered. Second, for each deviation you find, look at the team reward and the "
+    "alerts in the steps after it to judge what it cost the team. Third, rank the deviations by what they cost.\n"
+)
+
+
+def ranked(case: dict, client, rng: random.Random | None = None, k: int = 5, audit: bool = False, name: str = "ranked") -> dict:
+    """One call for the ``k`` most suspect decisions, most suspect first. ``candidates`` holds the list; the verdict is its first entry."""
+    del rng
+    tally = _Tally(client)
+    start, stop = case["window"]
+    question = (
+        f"Above is the log of steps {start} to {stop - 1}. The team lost points in this stretch.\n"
+        + (AUDIT if audit else "")
+        + f"List the {k} decisions most likely to be responsible for avoidable loss, the most likely first. Each is one "
+        "agent at one step (the step number as printed in the log); it can be something the agent did or something it "
+        "failed to do. Spread the list over different agents or steps where the evidence allows.\n"
+        'Answer with JSON only: {"candidates": [{"agent": "blue_N", "step": <number>, "reason": "one short sentence"}, ...]}'
+    )
+    reply = client.complete(SYSTEM, [case["preamble"], "Log:\n" + log_text(case)], question)
+    tally.calls, tally.inp, tally.out, tally.cached = 1, reply.input_tokens, reply.output_tokens, reply.cached_tokens
+    tally.raw.append(reply.text)
+    candidates = []
+    for m in re.finditer(r'"agent"\s*:\s*"(blue_\d+)"\s*,\s*"step"\s*:\s*"?(-?\d+)', reply.text):
+        agent, step = _agent(m.group(1), case), _step(m.group(2), case)
+        if agent and step is not None and [agent, step] not in candidates:
+            candidates.append([agent, step])
+    candidates = candidates[:k]
+    tally.bad += not candidates
+    agent, step = candidates[0] if candidates else (None, None)
+    return tally.result(name, case, agent, step) | {"candidates": candidates}
+
+
+def ranked10(case: dict, client, rng: random.Random | None = None) -> dict:
+    return ranked(case, client, rng, k=10, name="ranked10")
+
+
+def ranked_audit(case: dict, client, rng: random.Random | None = None) -> dict:
+    """``ranked`` with a fixed order of work: check actions against the rulebook, weigh what each deviation cost, rank."""
+    return ranked(case, client, rng, k=10, audit=True, name="ranked_audit")
+
+
+def audit_rerank(case: dict, client, rng: random.Random | None = None) -> dict:
+    """``ranked_audit``, then a second call that re-checks each candidate against the log and reorders the list."""
+    first = ranked_audit(case, client, rng)
+    listed = first["candidates"]
+    if len(listed) < 2:
+        return first | {"method": "audit_rerank", "first_pass": listed}
+    lines = "\n".join(f"- {a} at step {t}" for a, t in listed)
+    question = (
+        "A first review of this log listed these decisions as possibly responsible for avoidable loss, in no reliable order:\n"
+        f"{lines}\n"
+        "Re-check each one against the log: was it really against the rulebook or the policy given what the agent saw, was "
+        "it undone or made harmless soon after, and what happened to the team reward and the alerts in the steps that "
+        "followed? Then order the same decisions from most to least responsible for the loss.\n"
+        'Answer with JSON only: {"candidates": [{"agent": "blue_N", "step": <number>, "reason": "one short sentence"}, ...]}'
+    )
+    reply = client.complete(SYSTEM, [case["preamble"], "Log:\n" + log_text(case)], question)
+    order = []
+    for m in re.finditer(r'"agent"\s*:\s*"(blue_\d+)"\s*,\s*"step"\s*:\s*"?(-?\d+)', reply.text):
+        cand = [_agent(m.group(1), case), _step(m.group(2), case)]
+        if cand in listed and cand not in order:
+            order.append(cand)
+    order += [c for c in listed if c not in order]
+    return first | {
+        "method": "audit_rerank", "agent": order[0][0], "step": order[0][1], "candidates": order, "first_pass": listed,
+        "calls": first["calls"] + 1, "input_tokens": first["input_tokens"] + reply.input_tokens,
+        "output_tokens": first["output_tokens"] + reply.output_tokens,
+        "cached_tokens": first["cached_tokens"] + reply.cached_tokens, "raw": first["raw"] + [reply.text],
+    }
+
+
 def _baseline(name: str, case: dict, agent, step, reason: str) -> dict:
     return {"case_id": case["id"], "method": name, "provider": "none", "model": "none", "agent": agent, "step": step,
             "reason": reason, "calls": 0, "input_tokens": 0, "output_tokens": 0, "cached_tokens": 0,
@@ -329,6 +506,13 @@ METHODS = {
     "all_at_once_calibrated": all_at_once_calibrated,
     "step_by_step": step_by_step,
     "binary_search": binary_search,
+    "per_agent": per_agent,
+    "chunked": chunked,
+    "hybrid": hybrid,
+    "ranked": ranked,
+    "ranked10": ranked10,
+    "ranked_audit": ranked_audit,
+    "audit_rerank": audit_rerank,
     "random_guess": random_guess,
     "first_violation": first_violation,
     "longest_sleep_run": longest_sleep_run,
