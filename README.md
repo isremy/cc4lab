@@ -150,7 +150,7 @@ uv run python scripts/attribute_branch.py MODEL.safetensors --worst-window 20 --
 Key 0 is the observed episode's own key, so the output has both the realized
 (that failure) and the expected (over fresh randomness) attribution. It prints
 Shapley values and the leave-one-out baseline with standard errors and checks
-efficiency; results are written to `results/attribution/` (gitignored).
+efficiency; results are written to `results/attribution/`.
 `--reference` (`sleep`, `rulebook`, or a rung such as `L2`; `L5` requires
 `--cost-mode busy_corrected`) and `--cost-mode` expose the design choices.
 See `NOTES.md`, "Coalition rollouts and the first end-to-end attribution".
@@ -169,7 +169,8 @@ uv run python scripts/main_attribution.py                                  # the
 
 Episode `N` here is episode `N` of `eval_checkpoint.py`, `violation_rates.py`, `visualize_run.py`
 and the judge recorder (keys from `PRNGKey(N)`; `attribute_branch.py` uses another episode key).
-Output under `results/main_run/` (gitignored):
+Output under `results/main_run/` (`results/` is tracked by git: commit a finished run as
+`results/run<YYYYMMDD>/`, as with `results/run20261204/`, and leave scratch output uncommitted):
 
 - `branches/<branch>__<reference>.json`: one self-contained record per branch and reference. It holds
   the full 32 x K coalition values for both cost modes, Shapley and leave-one-out per key, the keys,
@@ -200,7 +201,7 @@ uv run python scripts/visualize_run.py ~/cc4lab-exp/s43 --seed 0 --seed 1 --seed
 # a baseline on the same topology and red randomness, for side-by-side comparison
 uv run python scripts/visualize_run.py ~/cc4lab-exp/s43 --seed 0 --policy rulebook
 
-# the model file itself, and output somewhere else (results/ is gitignored)
+# the model file itself, and output somewhere else (results/ is tracked: commit only what you mean to keep)
 uv run python scripts/visualize_run.py ~/cc4lab-exp/ippo_jax/default_seed42/model_default_seed42.safetensors \
     --seed 0 --out-dir results/viz
 ```
@@ -252,7 +253,7 @@ uv run python scripts/spike/variance_trained.py MODEL.safetensors  # re-measure 
 uv run python scripts/spike/reward_check.py   # team vs per-agent reward, per-zone terms
 ```
 
-Each writes to `results/spike/` (gitignored); `variance_trained.py` needs a checkpoint (see above). Findings are logged in `NOTES.md`.
+Each writes to `results/spike/`; `variance_trained.py` needs a checkpoint (see above). Findings are logged in `NOTES.md`.
 
 ## GPU runs on unagi
 

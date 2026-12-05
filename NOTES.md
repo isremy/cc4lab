@@ -89,7 +89,7 @@ jaxborg paths are relative to the root of the jaxborg repo at commit `b85bc32`.
 ## Milestone 1: feasibility spike
 
 All runs: macOS, CPU backend (`cpu:0`), jax 0.10.0, jaxborg `b85bc32`,
-blue policy `random_valid`. Raw output is in `results/spike/`, which is gitignored;
+blue policy `random_valid`. Raw output is in `results/spike/` (untracked at the time; `results/` was gitignored until 2026-12-05);
 rerun with `uv run python scripts/spike/<name>.py`.
 
 ### 1. Throughput (`benchmark.py`)
@@ -612,7 +612,7 @@ dropped, §12 there). Code: `policies/rulebook.py` (`RulebookConfig`, `make_rule
 
 ## Main attribution run
 
-Data: `data/run20261204/` (its README describes the files). Code: `scripts/main_attribution.py` at
+Data: `results/run20261204/` (its README describes the files). Code: `scripts/main_attribution.py` at
 `ef1288a`. Design: 4 checkpoints (seeds 42-45) x episodes 0-1 x worst 20-step window (total reward),
 lookback 20, tail 50; references L1, L2, L5; K = 130; both cost modes saved (primary: raw for L1/L2,
 busy_corrected for L5). Episode `N` = `PRNGKey(N)`, the same episode as `eval_checkpoint.py` and
@@ -657,4 +657,4 @@ busy_corrected for L5). Episode `N` = `PRNGKey(N)`, the same episode as `eval_ch
   blame (key 0) for both Restricted Zone failures falls on agent 4 (-176 for s42 ep 1, -167 for s45 ep 1),
   consistent with its policy-violating Blocks (above).
 - **Not done yet:** relating Shapley values to the observed rule-violation counts saved in each file
-  (item 4); running the LLM judges on `data/run20261204/cases/`.
+  (item 4); running the LLM judges on `results/run20261204/cases/`.

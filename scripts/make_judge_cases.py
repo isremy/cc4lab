@@ -11,7 +11,7 @@ random futures. Rejected attempts are counted in ``manifest.json``.
 
 ``--natural`` writes one unlabelled case per seed instead: the window with the worst team reward.
 
-Cases go to ``results/judge/cases/<name>/`` (gitignored), one JSON file each.
+Cases go to ``results/judge/cases/<name>/``, one JSON file each.
 """
 
 from __future__ import annotations
