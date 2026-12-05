@@ -1,0 +1,58 @@
+meta:
+  name: default
+  source: Matched-Training v2 baseline (2026-04-25, training-results.md)
+  added: 2026-04-30
+  notes: "Hyperparameters match the Matched-Training v2 protocol \u2014 the last\n\
+    pre-Singh head-to-head where JAX-trained and CybORG-trained policies\ncame out\
+    \ statistically equivalent on CybORG env (gap +5.4 \xB1 58 pts,\nn=300, EQUIVALENT\
+    \ at \u0394=200/284).\n\nReplication target (3M steps, mean across 3 seeds, last-50-updates):\n\
+    \  JAX raw_ep_rew:    -1998 \xB1 118\n  CybORG ep_rew:     -1854 \xB1 46\nCross-policy\
+    \ eval (n=300, seeds 42-141):\n  JAX-trained \u2192 CybORG:    -1853\n  CybORG-trained\
+    \ \u2192 CybORG: -1858\nPPO diagnostics nearly indistinguishable across backends:\n\
+    \  entropy ~3.84, approx_kl ~0.005, explained_var ~0.61\n\nBoth backends plateau\
+    \ in the -1800 to -2000 band by ~500k steps.\n3M is past plateau and was the v2\
+    \ stop point (vs the older 5-20M\nruns that drifted in the plateau region without\
+    \ improving).\n"
+  source_path: /Users/npho/src/school/uw/jaxborg/recipes/default.yaml
+algorithm: ippo
+core:
+  lr: 0.0003
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_eps: 0.2
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  ent_coef: 0.01
+  norm_rewards: true
+arch:
+  name: shared
+  hidden_dim: 256
+  hidden_layers: 2
+  activation: tanh
+train:
+  episode_length: 500
+  buffer_size: 5120000
+  minibatch_size: 320000
+  sgd_iterations: 64
+  total_timesteps: 3000000
+  variant: cc4_stock
+eval:
+  variant: cc4_stock
+jax:
+  num_envs: 48
+  num_minibatches: 16
+  update_epochs: 4
+  checkpoint_every_updates: 50
+cleanrl:
+  num_envs: 48
+  rollout_length: 500
+  num_rollouts_per_update: 1
+  num_minibatches: 16
+run:
+  seed: 45
+  total_steps: 500000
+  backend: jax
+  git_commit: ''
+  git_branch: ''
+  timestamp: '2026-11-12T02:23:03'
+  train_run_id: 886ac40ca6ed4c65a724053cf3406312
