@@ -566,7 +566,7 @@ def test_a_fault_that_does_not_take_effect_is_rejected_not_fatal(world):
         P.measure_harm(record, 0, on_busy, horizon=20, n_futures=0, clean=clean)
 
 
-def test_ranked_audit_instead_keeps_the_proposed_action_per_candidate():
+def test_ranked_audit_keeps_the_proposed_action_per_candidate():
     case = {"id": "c", "window": [10, 20], "agents": ["blue_0", "blue_1"], "preamble": "", "truth": None,
             "steps": [{"t": t, "text": f"Step {t}"} for t in range(10, 20)]}
 
@@ -580,7 +580,7 @@ def test_ranked_audit_instead_keeps_the_proposed_action_per_candidate():
                 {"agent": "blue_0", "step": 15, "reason": "no action given"},
                 {"agent": "blue_1", "step": 99, "instead": "Sleep", "reason": "outside the window"}]}), 1, 1, 0)
 
-    out = methods.ranked_audit_instead(case, Client())
+    out = methods.ranked_audit(case, Client())
     assert out["candidates"] == [["blue_1", 12], ["blue_0", 15]]
     assert out["alternatives"] == ["Allow a->b", None]
-    assert "alternatives" not in methods.ranked_audit(case, type("C", (Client,), {"complete": lambda self, *a, **k: clients.Reply("{}", 1, 1, 0)})())
+    assert "alternatives" not in methods.ranked10(case, type("C", (Client,), {"complete": lambda self, *a, **k: clients.Reply("{}", 1, 1, 0)})())

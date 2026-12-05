@@ -10,7 +10,7 @@
 * ``chunked``       one call per 10-step stretch, then one call to choose among the findings.
 * ``hybrid``        ``all_at_once`` for the agent, then ``step_by_step`` over that agent's decisions.
 * ``ranked``        one call for the five most suspect decisions in order; the verdict is the first.
-* ``ranked_audit_instead``  the audited ten-entry list, each entry with the action the agent should have taken.
+* ``ranked_audit``  ten ranked decisions after a fixed audit of the log, each with the action the agent should have taken instead.
 
 Baselines without an LLM: ``random_guess``, ``first_violation`` (first agent and step flagged by
 ``cc4lab.rules``) and ``longest_sleep_run`` (longest run of Sleeps in the log; scores well only
@@ -420,13 +420,11 @@ def ranked10(case: dict, client, rng: random.Random | None = None) -> dict:
 
 
 def ranked_audit(case: dict, client, rng: random.Random | None = None) -> dict:
-    """``ranked`` with a fixed order of work: check actions against the rulebook, weigh what each deviation cost, rank."""
-    return ranked(case, client, rng, k=10, audit=True, name="ranked_audit")
+    """``ranked`` with a fixed order of work: check actions against the rulebook, weigh what each deviation cost, rank.
 
-
-def ranked_audit_instead(case: dict, client, rng: random.Random | None = None) -> dict:
-    """``ranked_audit`` where each candidate also names the action the agent should have taken instead."""
-    return ranked(case, client, rng, k=10, audit=True, name="ranked_audit_instead", instead=True)
+    Each candidate also names the action the agent should have taken instead (``alternatives``).
+    """
+    return ranked(case, client, rng, k=10, audit=True, name="ranked_audit", instead=True)
 
 
 def audit_rerank(case: dict, client, rng: random.Random | None = None) -> dict:
@@ -534,7 +532,6 @@ METHODS = {
     "ranked": ranked,
     "ranked10": ranked10,
     "ranked_audit": ranked_audit,
-    "ranked_audit_instead": ranked_audit_instead,
     "audit_rerank": audit_rerank,
     "random_guess": random_guess,
     "first_violation": first_violation,
