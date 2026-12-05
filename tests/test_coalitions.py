@@ -77,6 +77,16 @@ def test_busy_corrected_removes_exactly_the_ignored_restore_costs(world):
     assert v_fix[2, 0] - v_raw[2, 0] == ignored  # each ignored Restore was charged exactly -1
 
 
+def test_return_parts_give_both_cost_modes_from_one_pass(world):
+    env, state, keys = world
+    masks = jnp.asarray(coalition_masks()[[0, 1, FULL]])
+    raw, ignored = (np.asarray(x) for x in R.make_coalition_return_parts_fn(env, always_restore, always_sleep, N_STEPS)(state, keys, masks))
+    v_raw = np.asarray(R.make_coalition_returns_fn(env, always_restore, always_sleep, N_STEPS)(state, keys, masks))
+    v_fix = np.asarray(R.make_coalition_returns_fn(env, always_restore, always_sleep, N_STEPS, cost_mode="busy_corrected")(state, keys, masks))
+    assert raw.shape == ignored.shape == (3, 3) and ignored[2].sum() > 0
+    assert np.array_equal(raw, v_raw) and np.array_equal(raw + ignored, v_fix)
+
+
 def test_shapley_efficiency_holds_on_real_rollouts(world):
     env, state, keys = world
     fn = R.make_coalition_returns_fn(env, random_valid, always_sleep, N_STEPS)
