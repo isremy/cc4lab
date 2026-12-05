@@ -155,6 +155,33 @@ efficiency; results are written to `results/attribution/` (gitignored).
 `--cost-mode busy_corrected`) and `--cost-mode` expose the design choices.
 See `NOTES.md`, "Coalition rollouts and the first end-to-end attribution".
 
+### Main attribution run
+
+`scripts/main_attribution.py` runs the attribution over many branches and saves the results in a
+form other methods can reuse: by default the four trained checkpoints (seeds 42-45) x episodes 0
+and 1 x the worst 20-step failure window, against references L1, L2 and L5, with K = 130.
+
+```bash
+uv run python scripts/main_attribution.py --plan-only                      # list the branches
+uv run python scripts/main_attribution.py --max-branches 1 --out-dir results/main_run_timing   # time one branch
+uv run python scripts/main_attribution.py                                  # the full run (resumable)
+```
+
+Episode `N` here is episode `N` of `eval_checkpoint.py`, `violation_rates.py`, `visualize_run.py`
+and the judge recorder (keys from `PRNGKey(N)`; `attribute_branch.py` uses another episode key).
+Output under `results/main_run/` (gitignored):
+
+- `branches/<branch>__<reference>.json`: one self-contained record per branch and reference. It holds
+  the full 32 x K coalition values for both cost modes, Shapley and leave-one-out per key, the keys,
+  the window and branch step, observed rule-violation counts per agent, and provenance (commits,
+  checkpoint sha256). Another attribution method can work from the coalition values alone; one that
+  re-simulates has what it needs to replay the branch (same checkpoint, jaxborg pin, CPU).
+- `cases/<checkpoint>/`: each branch's span as a natural judge case (`view full`) for `run_judge.py`,
+  `make_case_views.py` and `shapley_on_cases.py`.
+- `summary.csv`: one row per branch, reference, cost mode and agent (`--summarize-only` rebuilds it).
+
+The script's docstring has the details.
+
 ## Watching an episode
 
 `scripts/visualize_run.py` replays one episode and writes it as a self-contained HTML player: a

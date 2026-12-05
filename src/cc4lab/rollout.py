@@ -100,21 +100,39 @@ def make_coalition_returns_fn(
     submitted while busy (the env ignored it). Which one defines v(S) is an open
     decision (HANDOFF); ``raw`` is the default.
     """
-    if batch_mode not in ("map", "vmap"):
-        raise ValueError(f"batch_mode must be 'map' or 'vmap', got {batch_mode!r}")
     if cost_mode not in ("raw", "busy_corrected"):
         raise ValueError(f"cost_mode must be 'raw' or 'busy_corrected', got {cost_mode!r}")
 
     def value(state, key, member):
-        def policy(k, o, m):
-            return jnp.where(member, actual(k, o, m), reference(k, o, m))
+        raw, ignored = _coalition_parts(env, actual, reference, n_steps, state, key, member)
+        return raw + ignored if cost_mode == "busy_corrected" else raw
 
-        _, traj = rollout(env, policy, state, key, n_steps)
-        total = traj.rewards.sum()
-        if cost_mode == "busy_corrected":
-            total = total + ignored_restore_count(traj).sum()
-        return total
+    return _batched(value, batch_mode)
 
+
+def make_coalition_return_parts_fn(env, actual: Policy, reference: Policy, n_steps: int, *, batch_mode: str = "map"):
+    """Jitted ``(state, keys (K, 2), masks (C, N_BLUE) bool) -> (raw (C, K), ignored_restores (C, K))``.
+
+    The same coalition rollouts as ``make_coalition_returns_fn``, returning both parts of v(S) from
+    one pass: ``raw`` is its ``cost_mode="raw"`` value and ``raw + ignored_restores`` its
+    ``cost_mode="busy_corrected"`` value. Use it to keep both cost modes without running twice.
+    """
+    return _batched(lambda state, key, member: _coalition_parts(env, actual, reference, n_steps, state, key, member),
+                    batch_mode)
+
+
+def _coalition_parts(env, actual, reference, n_steps, state, key, member):
+    def policy(k, o, m):
+        return jnp.where(member, actual(k, o, m), reference(k, o, m))
+
+    _, traj = rollout(env, policy, state, key, n_steps)
+    return traj.rewards.sum(), ignored_restore_count(traj).sum()
+
+
+def _batched(value, batch_mode: str):
+    """Jit ``value(state, key, member)`` over K keys and C coalitions: outputs get leading axes (C, K)."""
+    if batch_mode not in ("map", "vmap"):
+        raise ValueError(f"batch_mode must be 'map' or 'vmap', got {batch_mode!r}")
     if batch_mode == "vmap":
         fn = jax.vmap(jax.vmap(value, in_axes=(None, 0, None)), in_axes=(None, None, 0))
     else:
@@ -123,6 +141,6 @@ def make_coalition_returns_fn(
             n_c, n_k = masks.shape[0], keys.shape[0]
             pairs = (jnp.repeat(jnp.arange(n_c), n_k), jnp.tile(jnp.arange(n_k), n_c))
             flat = jax.lax.map(lambda ck: value(state, keys[ck[1]], masks[ck[0]]), pairs)
-            return flat.reshape(n_c, n_k)
+            return jax.tree.map(lambda x: x.reshape(n_c, n_k), flat)
 
     return jax.jit(fn)
