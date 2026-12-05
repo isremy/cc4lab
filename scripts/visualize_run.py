@@ -13,12 +13,17 @@ Training runs store weights and training curves, not episodes, so this script re
 one. It uses the same reset key (``PRNGKey(seed)``) and per-step key schedule as
 ``cc4lab.rollout``, so ``--seed N`` is the same episode that ``eval_checkpoint.py`` and
 ``action_mix.py`` score as episode N. ``--policy`` swaps in a baseline for agents
-(not the topology or red's randomness), for side-by-side comparison.
+(not the topology or red's randomness), for side-by-side comparison. ``rulebook`` is the
+original firewall-only rulebook (R1), not the L2 reference used for attribution.
 
 Recorded per step: blue actions (decoded to type/target, busy flag, and for Block/Allow
 whether the move complies with the mission phase's comms policy, per ``cc4lab.rules``),
 team reward, host compromise level, red sessions per host, red scan/exploit activity,
 decoys, blocked links, and mission phase.
+
+In the player: space plays or pauses, left/right step (shift: 10 steps), Home/End jump to the
+ends, clicking the timeline seeks, hovering a host shows its details, and ``file.html#t=250``
+opens at step 250. README, "Watching an episode", describes the whole view.
 """
 
 from __future__ import annotations
@@ -190,7 +195,7 @@ def main() -> None:
     ap.add_argument("run", type=Path, help="run directory or model_<tag>.safetensors")
     ap.add_argument("--seed", type=int, action="append", help="episode seed (repeatable; default 0)")
     ap.add_argument(
-        "--policy", default="trained", choices=["trained", *BASELINES], help="who plays blue (default: the run's model)"
+        "--policy", default="trained", choices=["trained", *BASELINES], help="who plays blue (default: the run's model); rulebook = the firewall-only R1 rulebook, not L2"
     )
     ap.add_argument("--out-dir", type=Path, help="override output directory (default: <model dir>/viz)")
     args = ap.parse_args()
