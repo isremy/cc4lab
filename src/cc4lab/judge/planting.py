@@ -166,6 +166,14 @@ def make_fault(env, clean: Episode, kind: str, agent: int, step: int, rng: np.ra
     return Fault(kind, agent, int(step), (first,))
 
 
+class PlantingFailed(AssertionError):
+    """The fault did not take effect as planned in this episode: reject the attempt and try another.
+
+    A planted episode that differs from the clean one *before* the fault step is a broken replay,
+    not a bad attempt, and still raises a plain ``AssertionError``.
+    """
+
+
 def measure_harm(record, seed: int, fault: Fault, *, horizon: int = 100, n_futures: int = 4,
                  clean: Episode | None = None, min_actual: float | None = None) -> dict:
     """Team reward lost because of ``fault`` over ``horizon`` steps from ``fault.step``. Positive = the fault hurt.
@@ -174,6 +182,8 @@ def measure_harm(record, seed: int, fault: Fault, *, horizon: int = 100, n_futur
     other random futures from the fault step on; ``mean`` and ``sem`` summarize them. The planted
     episode is returned under ``"episode"``. Pass ``clean`` (``record(seed)``) to avoid recomputing it.
     With ``min_actual`` set, the other futures are skipped when ``actual`` is below it.
+    Raises ``PlantingFailed`` if the fault did not take effect (forced action did not run, ban changed
+    nothing, or a banned action was chosen during the hold).
     """
     window = slice(fault.step, min(fault.step + horizon, E.EPISODE_LENGTH))
     clean = clean or record(seed)
@@ -182,12 +192,12 @@ def measure_harm(record, seed: int, fault: Fault, *, horizon: int = 100, n_futur
         raise AssertionError("planted episode differs from the clean one before the fault step")
     ran = int(planted.steps["effective"][fault.step, fault.agent])
     if fault.actions and ran != fault.actions[0]:
-        raise AssertionError("the forced action did not run (was the agent busy at the fault step?)")
+        raise PlantingFailed("the forced action did not run (was the agent busy at the fault step?)")
     if not fault.actions and ran == int(clean.steps["effective"][fault.step, fault.agent]):
-        raise AssertionError("the ban changed nothing at the fault step")
+        raise PlantingFailed("the ban changed nothing at the fault step")
     held = planted.steps["action"][fault.step : fault.step + fault.hold, fault.agent]
     if np.isin(held, fault.banned).any():
-        raise AssertionError("a banned action was chosen during the hold")
+        raise PlantingFailed("a banned action was chosen during the hold")
     actual = float(clean.steps["reward"][window].sum() - planted.steps["reward"][window].sum())
     futures = []
     for k in range(n_futures if min_actual is None or actual >= min_actual else 0):
