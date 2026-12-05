@@ -1,0 +1,18 @@
+Importing submoduled environments...
+Submoduled environments not found. Skipping import.
+[cc4lab] jax 0.10.0 backend=cpu devices=['cpu:0']
+[cc4lab] jaxborg b85bc324851808708a597b2bba3a84994ffff7d9 (/Users/npho/src/school/uw/cc4lab/.claude/worktrees/judge-fixes/.venv/lib/python3.11/site-packages/jaxborg)
+
+[main] checkpoint default_seed43 (/Users/npho/cc4lab-exp/s43/ippo_jax/default_seed43/model_default_seed43.safetensors)
+  default_seed43_ep0_w0: window 445-464 (total reward -578, mostly OPERATIONAL_ZONE_B / lwf); branch at 425, span 425-499
+    L1 (raw): Shapley mean [-298.0, -8.1, -43.8, 222.4, -69.8], realized [-270.0, -5.0, -33.0, 307.0, -65.0]; efficiency err 9.2e-05; 3057 s
+    L2 (raw): Shapley mean [-298.0, -9.2, -43.8, 220.2, -69.8], realized [-270.0, -6.0, -33.0, 307.0, -65.0]; efficiency err 9.2e-05; 3277 s
+    L5 (busy_corrected): Shapley mean [-291.8, -2.6, -40.9, 216.7, -64.2], realized [-264.0, 3.0, -30.0, 308.0, -59.0]; efficiency err 9.2e-05; 3106 s
+  default_seed43_ep1_w0: window 233-252 (total reward -216, mostly OPERATIONAL_ZONE_A / lwf); branch at 213, span 213-302
+    L1 (raw): Shapley mean [-6.1, 288.3, -36.5, -7.7, -19.0], realized [-1.0, 431.0, -24.0, 0.0, -24.0]; efficiency err 6.1e-05; 3985 s
+    L2 (raw): Shapley mean [-9.7, 260.6, -40.3, -8.2, -19.0], realized [-1.0, 331.0, -20.0, -1.0, -24.0]; efficiency err 6.1e-05; 2312 s
+    L5 (busy_corrected): Shapley mean [-5.3, 253.2, -36.3, -2.7, -8.9], realized [0.0, 336.0, -35.0, 2.0, -5.0]; efficiency err 1.2e-04; 1818 s
+
+[main] 6 written, 0 already done, 0 replay failures; 17990 s
+[main] summary of 23 branch files -> /Users/npho/cc4lab-exp/results/main_run/summary.csv
+EXIT CODE 0

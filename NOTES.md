@@ -609,3 +609,52 @@ dropped, §12 there). Code: `policies/rulebook.py` (`RulebookConfig`, `make_rule
   (RS.MI-01) is omitted because every containment Block contradicts the communication policy, which we
   measured to be costly. A recovery variant (RC.RP-02: Restore instead of Remove with probability 0.25) is
   the stronger sensitivity reference, and firewall-only is the weaker one.
+
+## Main attribution run
+
+Data: `data/run20261204/` (its README describes the files). Code: `scripts/main_attribution.py` at
+`ef1288a`. Design: 4 checkpoints (seeds 42-45) x episodes 0-1 x worst 20-step window (total reward),
+lookback 20, tail 50; references L1, L2, L5; K = 130; both cost modes saved (primary: raw for L1/L2,
+busy_corrected for L5). Episode `N` = `PRNGKey(N)`, the same episode as `eval_checkpoint.py` and
+`violation_rates.py`.
+
+- **Checks.** 24 of 24 (branch, reference) files; the all-actual coalition under key 0 reproduces the
+  observed span in every file; Shapley efficiency error <= 2e-4; judge cases match each branch's span and
+  reward. Seed 43 ep 0 reproduces the K = 3 smoke run's realized values exactly. Largest SE of a mean
+  Shapley value 15.7 (median per-file max 11.5).
+- **Cost.** About 46-66 min per (branch, reference) for a 90-step span with one process per checkpoint
+  (about 1 core each under `lax.map`); four processes in parallel took about 5 h. One process alone
+  would take about 18 h.
+- **Windows.** Seven of eight worst windows are green work failure (LWF): five in Operational Zone B
+  (three of them the same steps 334-353 of episode 0, for seeds 42, 44, 45), one in Operational Zone A,
+  one in Restricted Zone B; one is access-service failure (ASF) in Restricted Zone A. Two spans are cut
+  by the episode end: 75 steps for seed 43 ep 0, and 43 steps for seed 44 ep 1, which has almost no tail.
+- **Shapley mean / realized (key 0), L2, raw** (agents 0-4):
+
+  | branch | zone / term | mean | realized |
+  |---|---|---|---|
+  | s42 ep0 | Op. Zone B / LWF | -203, -8, -13, **+180**, -25 | **-339**, -5, -2, -12, -6 |
+  | s42 ep1 | Restr. Zone A / ASF | **-200**, -14, -43, -9, -78 | -120, -31, -55, +23, **-176** |
+  | s43 ep0 | Op. Zone B / LWF (75 steps) | **-298**, -9, -44, **+220**, -70 | -270, -6, -33, +307, -65 |
+  | s43 ep1 | Op. Zone A / LWF | -10, **+261**, -40, -8, -19 | -1, +331, -20, -1, -24 |
+  | s44 ep0 | Op. Zone B / LWF | +6, -6, -14, **+262**, -39 | +20, -1, -7, +450, -65 |
+  | s44 ep1 | Op. Zone B / LWF (43 steps) | -11, -1, -8, +11, **-41** | -4, -3, -5, -5, -40 |
+  | s45 ep0 | Op. Zone B / LWF | -6, -16, -8, **+263**, -42 | -4, -75, -10, +473, -86 |
+  | s45 ep1 | Restr. Zone B / LWF | +3, -24, +37, -6, **-52** | +4, -134, +58, +2, -167 |
+
+- **The reference barely matters on these windows.** Same keys, raw cost mode: the largest change of
+  any agent's mean Shapley value is 28 points between L1 and L2 (seed 43 ep 1, agent 1) and 13 between
+  L2 and L5; most branches move by less than 2 SE, and the most-blamed and most-credited agents are the
+  same under all three references on every branch. In s42 ep 0, L1 and L2 give the same all-reference
+  return (-702.4 mean): L2's Remove rule rarely fires in the span and changes little when it does. The
+  ladder's L1 -> L2 gain (+2942 over full episodes) does not show up within a 90-step span from a state the
+  trained team reached.
+- **Credit follows the zone that failed.** Agent 3 takes the large positive value on Operational Zone B
+  windows (+180 to +263 mean; only +11 on the 43-step span, which ends 3 steps after its window), agent 1 on the Operational Zone A window (+261); positive means the agent's
+  trained policy did better there than the reference would have.
+- **Blame differs by training seed and failure.** Most negative mean: agent 0 on every seed 42 and 43
+  branch except seed 43's Zone A window (agent 2), agent 4 on all four seed 44 and 45 branches. Realized
+  blame (key 0) for both Restricted Zone failures falls on agent 4 (-176 for s42 ep 1, -167 for s45 ep 1),
+  consistent with its policy-violating Blocks (above).
+- **Not done yet:** relating Shapley values to the observed rule-violation counts saved in each file
+  (item 4); running the LLM judges on `data/run20261204/cases/`.

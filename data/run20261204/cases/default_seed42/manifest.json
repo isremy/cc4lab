@@ -1,0 +1,19 @@
+{
+ "options": {
+  "policy": "trained",
+  "model": "/Users/npho/cc4lab-exp/ippo_jax/default_seed42/model_default_seed42.safetensors",
+  "natural": true,
+  "view": "full",
+  "source": "main_attribution.py",
+  "window": 20,
+  "lookback": 20,
+  "tail": 50,
+  "term": "total"
+ },
+ "jaxborg_commit": "b85bc324851808708a597b2bba3a84994ffff7d9",
+ "cases": [
+  "main_default_seed42_ep0_w0",
+  "main_default_seed42_ep1_w0"
+ ],
+ "rejected": []
+}
