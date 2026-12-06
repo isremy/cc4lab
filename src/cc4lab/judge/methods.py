@@ -286,7 +286,7 @@ def _pick(tally: _Tally, case: dict, parts: list[str], findings: list[dict], met
     )
     answer = tally.ask(parts, question, cache=True)
     agent, step = _agent(answer.get("agent"), case), _step(answer.get("step"), case)
-    if agent is None or step is None:  # unreadable answer: the candidate with the highest estimated cost
+    if (agent, step) not in {(f["agent"], f["step"]) for f in listed}:  # unreadable or unlisted: the highest estimated cost
         tally.bad += 1
         best = max(listed, key=lambda f: f["cost"])
         agent, step = best["agent"], best["step"]
@@ -379,6 +379,19 @@ INSTEAD = (
 )
 
 
+def _listed(text: str) -> list[tuple]:
+    """``(agent, step, instead)`` per entry of a reply's ``candidates`` list; a reply that is not valid JSON is read by pattern."""
+    at = re.search(r'"candidates"\s*:\s*(?=\[)', text)
+    try:
+        entries = json.JSONDecoder().raw_decode(text, at.end())[0] if at else []
+    except json.JSONDecodeError:
+        entries = []
+    if any(isinstance(e, dict) for e in entries):
+        return [(e.get("agent"), e.get("step"), e.get("instead")) for e in entries if isinstance(e, dict)]
+    pattern = r'"agent"\s*:\s*"(blue_\d+)"\s*,\s*"step"\s*:\s*"?(-?\d+)"?(?:\s*,\s*"instead"\s*:\s*"([^"]*)")?'
+    return [m.groups() for m in re.finditer(pattern, text)]
+
+
 def ranked(case: dict, client, rng: random.Random | None = None, k: int = 5, audit: bool = False, name: str = "ranked",
            instead: bool = False) -> dict:
     """One call for the ``k`` most suspect decisions, most suspect first. ``candidates`` holds the list; the verdict is its first entry.
@@ -403,12 +416,11 @@ def ranked(case: dict, client, rng: random.Random | None = None, k: int = 5, aud
     tally.calls, tally.inp, tally.out, tally.cached = 1, reply.input_tokens, reply.output_tokens, reply.cached_tokens
     tally.raw.append(reply.text)
     candidates, alternatives = [], []
-    pattern = r'"agent"\s*:\s*"(blue_\d+)"\s*,\s*"step"\s*:\s*"?(-?\d+)"?(?:\s*,\s*"instead"\s*:\s*"([^"]*)")?'
-    for m in re.finditer(pattern, reply.text):
-        agent, step = _agent(m.group(1), case), _step(m.group(2), case)
+    for raw_agent, raw_step, action in _listed(reply.text):
+        agent, step = _agent(raw_agent, case), _step(raw_step, case)
         if agent and step is not None and [agent, step] not in candidates:
             candidates.append([agent, step])
-            alternatives.append((m.group(3) or "").strip() or None)
+            alternatives.append(str(action).strip() or None if isinstance(action, str) else None)
     candidates, alternatives = candidates[:k], alternatives[:k]
     tally.bad += not candidates
     agent, step = candidates[0] if candidates else (None, None)
@@ -444,13 +456,14 @@ def audit_rerank(case: dict, client, rng: random.Random | None = None) -> dict:
     )
     reply = client.complete(SYSTEM, [case["preamble"], "Log:\n" + log_text(case)], question)
     order = []
-    for m in re.finditer(r'"agent"\s*:\s*"(blue_\d+)"\s*,\s*"step"\s*:\s*"?(-?\d+)', reply.text):
-        cand = [_agent(m.group(1), case), _step(m.group(2), case)]
+    for raw_agent, raw_step, _ in _listed(reply.text):
+        cand = [_agent(raw_agent, case), _step(raw_step, case)]
         if cand in listed and cand not in order:
             order.append(cand)
     order += [c for c in listed if c not in order]
     return first | {
         "method": "audit_rerank", "agent": order[0][0], "step": order[0][1], "candidates": order, "first_pass": listed,
+        "alternatives": [first["alternatives"][listed.index(c)] for c in order],
         "calls": first["calls"] + 1, "input_tokens": first["input_tokens"] + reply.input_tokens,
         "output_tokens": first["output_tokens"] + reply.output_tokens,
         "cached_tokens": first["cached_tokens"] + reply.cached_tokens, "raw": first["raw"] + [reply.text],
@@ -540,3 +553,5 @@ METHODS = {
 LLM_METHODS = ("all_at_once", "step_by_step", "binary_search")
 # extra case fields a method reads; they enter its case fingerprint
 ALSO_READS = {"first_violation": ("rule_events",)}
+# Raised when a method's prompt or output changes, so a run does not resume on verdicts of an earlier version.
+REVISION = {"ranked_audit": 2, "audit_rerank": 2}

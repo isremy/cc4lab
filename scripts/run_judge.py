@@ -37,7 +37,7 @@ from pathlib import Path
 
 from cc4lab.judge import clients, scoring
 from cc4lab.judge.cases import case_hash, load_cases
-from cc4lab.judge.methods import ALSO_READS, LLM_METHODS, METHODS
+from cc4lab.judge.methods import ALSO_READS, LLM_METHODS, METHODS, REVISION
 
 BASELINES = ("random_guess", "first_violation", "longest_sleep_run")
 
@@ -78,7 +78,7 @@ def main() -> None:
     if args.thinking:
         tag += "__think"
     thinking_setting = client.thinking_setting
-    settings = {"provider": client.provider, "model": client.model, "thinking_setting": thinking_setting}
+    settings = {"provider": client.provider, "model": client.model, "thinking_setting": thinking_setting, "max_tokens": args.max_tokens}
     if args.provider != "dry":
         print(f"[judge] thinking: {thinking_setting}"
               + ("  (not matched across models: do not compare this run with other models)" if thinking_setting == "model default" else ""))
@@ -95,8 +95,12 @@ def main() -> None:
                 if p.get("case_hash") != hashes[(p["case_id"], p["method"])]:
                     raise SystemExit(f"{out} holds a verdict for {p['case_id']} given on a different version of that case "
                                      "(or saved before verdicts recorded the case). Use another --out file.")
-                if p["method"] not in BASELINES and p.get("settings") != settings:
+                # verdicts saved before the output limit was recorded used 16000
+                if p["method"] not in BASELINES and {"max_tokens": 16000} | (p.get("settings") or {}) != settings:
                     raise SystemExit(f"{out} was written with settings {p.get('settings')}, this run uses {settings}. "
+                                     "Use another --out file.")
+                if p.get("method_revision", 1) != REVISION.get(p["method"], 1):
+                    raise SystemExit(f"{out} holds {p['method']} verdicts from an earlier version of that method. "
                                      "Use another --out file.")
             done[(p["case_id"], p["method"])] = p
     todo = [(c, m) for c in cases for m in methods if (c["id"], m) not in done]
@@ -111,6 +115,7 @@ def main() -> None:
         pred = METHODS[method](case, client, random.Random(f"{case['id']}/{method}"))
         pred["thinking_setting"] = thinking_setting
         pred["settings"] = settings
+        pred["method_revision"] = REVISION.get(method, 1)
         pred["case_hash"] = hashes[(case["id"], method)]
         pred["window"] = case["window"]
         return pred | {"truth": case.get("truth") and {k: case["truth"][k] for k in ("agent", "step", "kind")}}

@@ -584,3 +584,62 @@ def test_ranked_audit_keeps_the_proposed_action_per_candidate():
     assert out["candidates"] == [["blue_1", 12], ["blue_0", 15]]
     assert out["alternatives"] == ["Allow a->b", None]
     assert "alternatives" not in methods.ranked10(case, type("C", (Client,), {"complete": lambda self, *a, **k: clients.Reply("{}", 1, 1, 0)})())
+
+
+_TINY = {"id": "c", "window": [10, 20], "agents": ["blue_0", "blue_1"], "preamble": "", "truth": None,
+         "steps": [{"t": t, "text": f"Step {t}"} for t in range(10, 20)]}
+
+
+def _scripted(*texts):
+    replies = iter(texts)
+    return type("Client", (), {"provider": "test", "model": "scripted",
+                               "complete": lambda self, *a, **k: clients.Reply(next(replies), 1, 1, 0)})()
+
+
+def test_ranked_reads_candidates_whatever_the_key_order():
+    reply = json.dumps({"candidates": [{"step": 12, "agent": "blue_1", "reason": "x", "instead": "Sleep"},
+                                       {"agent": "blue_0", "reason": "y", "step": "15", "instead": "Allow a->b"}]})
+    out = methods.ranked_audit(_TINY, _scripted(reply))
+    assert out["candidates"] == [["blue_1", 12], ["blue_0", 15]] and out["alternatives"] == ["Sleep", "Allow a->b"]
+    cut = '{"candidates": [{"agent": "blue_1", "step": 12, "instead": "Sleep", "reason": "x"}, {"agent": "blue_0", "step": 15, "inst'
+    out = methods.ranked_audit(_TINY, _scripted(cut))  # a reply cut off mid-list is still read
+    assert out["candidates"] == [["blue_1", 12], ["blue_0", 15]] and out["alternatives"] == ["Sleep", None]
+
+
+def test_audit_rerank_moves_each_action_with_its_candidate():
+    first = json.dumps({"candidates": [{"agent": "blue_1", "step": 12, "instead": "Sleep"},
+                                       {"agent": "blue_0", "step": 15, "instead": "Allow a->b"}]})
+    second = json.dumps({"candidates": [{"agent": "blue_0", "step": 15}, {"agent": "blue_1", "step": 12}]})
+    out = methods.audit_rerank(_TINY, _scripted(first, second))
+    assert out["candidates"] == [["blue_0", 15], ["blue_1", 12]] and out["alternatives"] == ["Allow a->b", "Sleep"]
+
+
+def test_per_agent_pick_must_be_one_of_the_findings():
+    finding = lambda step, cost: json.dumps({"step": step, "cost": cost, "reason": "r"})
+    mixed = json.dumps({"agent": "blue_0", "step": 15, "reason": "agent of one finding, step of the other"})
+    out = methods.per_agent(_TINY, _scripted(finding(12, 3), finding(15, 7), mixed))
+    assert (out["agent"], out["step"]) == ("blue_1", 15) and out["parse_failures"] == 1
+
+
+def test_resume_refuses_another_output_limit_or_method_version(tmp_path, monkeypatch):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import run_judge
+
+    cases, out = tmp_path / "set", tmp_path / "out.jsonl"
+    C.save_case(dict(_TINY, truth={"agent": "blue_1", "step": 12, "kind": "bad_block"}, rule_events=[]), cases)
+    argv = ["x", str(cases), "--method", "ranked_audit", "--provider", "dry", "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", argv)
+    run_judge.main()
+    run_judge.main()
+    assert len(out.read_text().splitlines()) == 1
+    monkeypatch.setattr(sys, "argv", argv + ["--max-tokens", "32000"])
+    with pytest.raises(SystemExit, match="settings"):
+        run_judge.main()
+    saved = json.loads(out.read_text())
+    del saved["method_revision"]  # as written before ranked_audit asked for the action
+    out.write_text(json.dumps(saved) + "\n")
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit, match="earlier version"):
+        run_judge.main()
