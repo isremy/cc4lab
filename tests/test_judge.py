@@ -709,3 +709,22 @@ def test_twins_of_a_label_view_carry_the_same_labels(world, tmp_path, monkeypatc
     make_clean_twins.main()
     twin = C.load_cases(tmp_path / "set_clean")[0]
     assert twin["labels"] and [s["text"] for s in twin["steps"]] == [s["text"] for s in labelled["steps"]]
+
+
+def test_one_output_file_does_not_mix_settings_across_batches(tmp_path, monkeypatch):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import run_judge
+
+    truth = {"agent": "blue_1", "step": 12, "kind": "bad_block"}
+    first, second, out = tmp_path / "first", tmp_path / "second", tmp_path / "out.jsonl"
+    C.save_case(dict(_TINY, id="a", truth=truth, rule_events=[]), first)
+    C.save_case(dict(_TINY, id="b", truth=truth, rule_events=[]), second)
+    run = lambda cases, *more: monkeypatch.setattr(
+        sys, "argv", ["x", str(cases), "--method", "ranked_audit", "--provider", "dry", "--out", str(out), *more]) or run_judge.main()
+    run(first)
+    with pytest.raises(SystemExit, match="settings"):
+        run(second, "--max-tokens", "32000")  # other cases, same file, another limit
+    run(second)
+    assert len(out.read_text().splitlines()) == 2

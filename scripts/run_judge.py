@@ -90,18 +90,19 @@ def main() -> None:
     if out.exists():
         for line in out.read_text().splitlines():
             p = json.loads(line)
-            if (p["case_id"], p["method"]) in hashes:
-                # reuse only for the same case content and settings
-                if p.get("case_hash") != hashes[(p["case_id"], p["method"])]:
-                    raise SystemExit(f"{out} holds a verdict for {p['case_id']} given on a different version of that case "
-                                     "(or saved before verdicts recorded the case). Use another --out file.")
-                if p["method"] not in BASELINES and p.get("settings") != settings:
+            if p["method"] in methods and p["method"] not in BASELINES:
+                # one file, one run: every saved verdict of a requested method, also for cases not in this batch
+                if p.get("settings") != settings:
                     raise SystemExit(f"{out} was written with settings {p.get('settings')}, this run uses {settings} "
                                      "(a verdict saved before the output limit was recorded counts as different). "
                                      "Use another --out file.")
-                if p["method"] not in BASELINES and p.get("method_revision") != REVISION:
+                if p.get("method_revision") != REVISION:
                     raise SystemExit(f"{out} holds {p['method']} verdicts from an earlier version of the judge prompts "
                                      "or parsers. Use another --out file.")
+            # reuse only for the same case content
+            if (p["case_id"], p["method"]) in hashes and p.get("case_hash") != hashes[(p["case_id"], p["method"])]:
+                raise SystemExit(f"{out} holds a verdict for {p['case_id']} given on a different version of that case "
+                                 "(or saved before verdicts recorded the case). Use another --out file.")
             done[(p["case_id"], p["method"])] = p
     todo = [(c, m) for c in cases for m in methods if (c["id"], m) not in done]
     print(f"[judge] {len(cases)} cases x {len(methods)} methods on {client.provider}:{client.model}; "
