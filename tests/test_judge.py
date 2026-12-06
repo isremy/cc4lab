@@ -728,3 +728,35 @@ def test_one_output_file_does_not_mix_settings_across_batches(tmp_path, monkeypa
         run(second, "--max-tokens", "32000")  # other cases, same file, another limit
     run(second)
     assert len(out.read_text().splitlines()) == 2
+
+
+def test_cf_cot_parses_action_pathway_and_downstream_agent():
+    class FakeClient:
+        provider, model = "fake", "m"
+
+        def __init__(self, text):
+            self.text = text
+
+        def complete(self, system, parts, question, *, cache=False):
+            return clients.Reply(self.text, 10, 5, 0, "stop")
+
+    case = {
+        "id": "c0", "preamble": "p", "steps": [{"t": 10, "text": "Step 10"}, {"t": 11, "text": "Step 11"}],
+        "window": [10, 12], "agents": [f"blue_{i}" for i in range(5)],
+    }
+    raw = (
+        '{"agent": "blue_1", "step": 10, "alt_action": "Remove host_a", '
+        '"pathway": "state", "downstream_agent": "blue_0", "reason": "stopped red"}'
+    )
+    pred = methods.cf_cot(case, FakeClient(raw))
+    assert pred["method"] == "cf_cot" and pred["agent"] == "blue_1" and pred["step"] == 10
+    assert pred["alt_action"] == "Remove host_a" and pred["pathway"] == "state" and pred["downstream_agent"] == "blue_0"
+    assert pred["parse_failures"] == 0
+
+    broken = (
+        '{"agent": "blue_2", "step": 11, "alt_action": "AllowTraffic a->b", '
+        '"pathway": "agent", "downstream_agent": null, "reason": "bad "quote" here"}'
+    )
+    reparsed = methods.reparse({"method": "cf_cot", "agent": None, "step": None, "raw": [broken]}, case)
+    assert reparsed["agent"] == "blue_2" and reparsed["step"] == 11
+    assert reparsed["alt_action"] == "AllowTraffic a->b" and reparsed["pathway"] == "agent" and reparsed["downstream_agent"] is None

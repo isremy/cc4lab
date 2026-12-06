@@ -44,6 +44,9 @@ _LOOSE = {
     "mistake": re.compile(r'"mistake"\s*:\s*"?(true|false)', re.IGNORECASE),
     "half": re.compile(r'"half"\s*:\s*"(first|second)"', re.IGNORECASE),
     "confidence": re.compile(r'"confidence"\s*:\s*"?(\d+(?:\.\d+)?)'),
+    "alt_action": re.compile(r'"alt_action"\s*:\s*"([^"\n]*)"'),
+    "pathway": re.compile(r'"pathway"\s*:\s*"?(state|agent|both|null)"?', re.IGNORECASE),
+    "downstream_agent": re.compile(r'"downstream_agent"\s*:\s*"?(blue_\d+|null)'),
     "reason": re.compile(r'"reason"\s*:\s*"(.*)', re.DOTALL),
 }
 
@@ -72,10 +75,12 @@ def _find_json(text: str) -> dict:
             out[name] = int(v)
         elif name == "confidence":
             out[name] = float(v)
-        elif name == "agent":
+        elif name in ("agent", "downstream_agent"):
             out[name] = None if v == "null" else v
-        elif name == "half":
-            out[name] = v.lower()
+        elif name in ("half", "pathway"):
+            out[name] = None if v.lower() == "null" else v.lower()
+        elif name == "alt_action":
+            out[name] = v.strip() or None
         else:
             out[name] = v.rstrip().rstrip("`").rstrip().removesuffix("}").rstrip().removesuffix('"')
     return out
@@ -88,9 +93,9 @@ def reparse(pred: dict, case: dict) -> dict:
     first reply that says "mistake: true". The halves chosen in ``binary_search`` are not redone.
     """
     raw, method, out = pred.get("raw") or [], pred["method"], dict(pred)
-    if not raw or method not in (*LLM_METHODS, "all_at_once_calibrated"):
+    if not raw or method not in (*LLM_METHODS, "all_at_once_calibrated", "cf_cot"):
         return out
-    if method in ("all_at_once", "all_at_once_calibrated"):
+    if method in ("all_at_once", "all_at_once_calibrated", "cf_cot"):
         answer = _find_json(raw[-1])
         out["agent"], out["step"] = _agent(answer.get("agent"), case), _step(answer.get("step"), case)
         if method == "all_at_once_calibrated":
@@ -98,6 +103,10 @@ def reparse(pred: dict, case: dict) -> dict:
             out["confidence"] = _confidence(answer.get("confidence"))
             if out["abstained"]:
                 out["agent"] = out["step"] = None
+        elif method == "cf_cot":
+            out["alt_action"] = _alt_action(answer.get("alt_action"))
+            out["pathway"] = _pathway(answer.get("pathway"))
+            out["downstream_agent"] = _agent(answer.get("downstream_agent"), case)
     elif method == "binary_search":
         out["agent"] = _agent(_find_json(raw[-1]).get("agent"), case)
     else:
@@ -213,6 +222,60 @@ def all_at_once_calibrated(case: dict, client, rng: random.Random | None = None)
         tally.bad += agent is None or step is None
     out = tally.result("all_at_once_calibrated", case, agent, step, str(answer.get("reason", "")))
     return out | {"abstained": abstained, "confidence": _confidence(answer.get("confidence"))}
+
+
+def _alt_action(value) -> str | None:
+    if value is None:
+        return None
+    s = str(value).strip()
+    return None if not s or s.lower() == "null" else s
+
+
+def _pathway(value) -> str | None:
+    if value is None:
+        return None
+    s = str(value).strip().lower()
+    if s in ("state", "direct", "direct_state", "r-sse", "sse"):
+        return "state"
+    if s in ("agent", "agents", "downstream", "mediated", "ase", "tot-ase"):
+        return "agent"
+    if s == "both":
+        return "both"
+    return None
+
+
+def cf_cot(case: dict, client, rng: random.Random | None = None) -> dict:
+    """Counterfactual chain-of-thought judge predicting ``(agent, step, alt_action, pathway, downstream_agent)``.
+
+    Prompts the model to reason counterfactually about what alternative action would have prevented
+    the loss, whether the harm flowed mainly through direct state transitions (``"state"``) or
+    downstream agent reactions/busy-lock (``"agent"``), and which agent mediated downstream effects.
+    """
+    del rng
+    tally = _Tally(client)
+    start, stop = case["window"]
+    question = (
+        f"Above is the log of steps {start} to {stop - 1}. The team lost points in this stretch.\n"
+        "Reason counterfactually before answering:\n"
+        "1. Identify the single agent and earliest step where changing that agent's action (while it was free to act) "
+        "would have prevented the largest avoidable loss.\n"
+        "2. Name the concrete counterfactual alternative action it should have taken instead "
+        "(e.g., 'Remove <host>', 'Restore <host>', 'AllowTraffic <src>-><dst>', 'BlockTraffic <src>-><dst>', or 'Sleep').\n"
+        "3. Decide whether the prevented loss would come mainly from the direct state change ('state', e.g., stopping red "
+        "compromise or restoring service immediately) or from changing future blue actions/busy timers ('agent').\n"
+        "4. If future blue actions mattered, name the single most important downstream mediating agent ('blue_N' or null).\n"
+        'Answer with JSON only: {"agent": "blue_N", "step": <number>, "alt_action": "<action>", '
+        '"pathway": "state" or "agent", "downstream_agent": "blue_N" or null, "reason": "..."}'
+    )
+    answer = tally.ask([case["preamble"], "Log:\n" + log_text(case)], question)
+    agent, step = _agent(answer.get("agent"), case), _step(answer.get("step"), case)
+    tally.bad += agent is None or step is None
+    out = tally.result("cf_cot", case, agent, step, str(answer.get("reason", "")))
+    return out | {
+        "alt_action": _alt_action(answer.get("alt_action")),
+        "pathway": _pathway(answer.get("pathway")),
+        "downstream_agent": _agent(answer.get("downstream_agent"), case),
+    }
 
 
 def step_by_step(case: dict, client, rng: random.Random | None = None) -> dict:
@@ -545,6 +608,7 @@ def longest_sleep_run(case: dict, client=None, rng: random.Random | None = None)
 METHODS = {
     "all_at_once": all_at_once,
     "all_at_once_calibrated": all_at_once_calibrated,
+    "cf_cot": cf_cot,
     "step_by_step": step_by_step,
     "binary_search": binary_search,
     "per_agent": per_agent,
