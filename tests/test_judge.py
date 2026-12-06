@@ -643,3 +643,44 @@ def test_resume_refuses_another_output_limit_or_method_version(tmp_path, monkeyp
     monkeypatch.setattr(sys, "argv", argv)
     with pytest.raises(SystemExit, match="earlier version"):
         run_judge.main()
+
+
+def test_a_step_must_be_a_whole_number_in_the_window():
+    assert [methods._step(v, _TINY) for v in (12, "12", 12.0, 12.9, "12.9", 1e309, True, None, 99)] == [12, 12, 12] + [None] * 6
+    reply = '{"candidates": [{"agent": "blue_1", "step": 12.9}, {"agent": "blue_0", "step": 1e309}, {"agent": "blue_0", "step": 15}]}'
+    assert methods.ranked10(_TINY, _scripted(reply))["candidates"] == [["blue_0", 15]]
+    cut = '{"candidates": [{"agent": "blue_1", "step": 12.9, "reason": "x"}, {"agent": "blue_0", "step": 15, "rea'
+    assert methods.ranked10(_TINY, _scripted(cut))["candidates"] == [["blue_0", 15]]
+
+
+def test_an_empty_candidate_list_is_no_verdict():
+    reply = '{"candidates": [], "excluded": [{"agent": "blue_1", "step": 12, "reason": "justified"}]}'
+    out = methods.ranked_audit(_TINY, _scripted(reply))
+    assert out["candidates"] == [] and out["agent"] is None and out["parse_failures"] == 1
+
+
+def test_a_rerank_reply_that_cannot_be_read_is_counted():
+    first = json.dumps({"candidates": [{"agent": "blue_1", "step": 12, "instead": "Sleep"},
+                                       {"agent": "blue_0", "step": 15, "instead": "Allow a->b"}]})
+    out = methods.audit_rerank(_TINY, _scripted(first, ""))
+    assert out["candidates"] == [["blue_1", 12], ["blue_0", 15]] and out["parse_failures"] == 1
+    assert methods.audit_rerank(_TINY, _scripted(first, first))["parse_failures"] == 0
+
+
+def test_every_method_added_after_revision_1_refuses_rows_without_a_revision(tmp_path, monkeypatch):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import run_judge
+
+    cases = tmp_path / "set"
+    C.save_case(dict(_TINY, truth={"agent": "blue_1", "step": 12, "kind": "bad_block"}, rule_events=[]), cases)
+    for method in ("per_agent", "chunked", "hybrid", "ranked", "ranked10", "audit_rerank"):
+        out = tmp_path / f"{method}.jsonl"
+        monkeypatch.setattr(sys, "argv", ["x", str(cases), "--method", method, "--provider", "dry", "--out", str(out)])
+        run_judge.main()
+        saved = json.loads(out.read_text())
+        del saved["method_revision"], saved["settings"]["max_tokens"]  # as written before either was recorded
+        out.write_text(json.dumps(saved) + "\n")
+        with pytest.raises(SystemExit, match="earlier version|settings"):
+            run_judge.main()

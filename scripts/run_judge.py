@@ -95,7 +95,7 @@ def main() -> None:
                 if p.get("case_hash") != hashes[(p["case_id"], p["method"])]:
                     raise SystemExit(f"{out} holds a verdict for {p['case_id']} given on a different version of that case "
                                      "(or saved before verdicts recorded the case). Use another --out file.")
-                # verdicts saved before the output limit was recorded used 16000
+                # methods at revision 1 ran with a fixed limit of 16000 before the limit was recorded
                 if p["method"] not in BASELINES and {"max_tokens": 16000} | (p.get("settings") or {}) != settings:
                     raise SystemExit(f"{out} was written with settings {p.get('settings')}, this run uses {settings}. "
                                      "Use another --out file.")

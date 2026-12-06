@@ -118,10 +118,13 @@ def _agent(value, case: dict) -> str | None:
 
 
 def _step(value, case: dict) -> int | None:
-    try:
-        step = int(value)
-    except (TypeError, ValueError):
+    if isinstance(value, str) and re.fullmatch(r"\s*-?\d+\s*", value):
+        value = int(value)
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if not isinstance(value, int) or isinstance(value, bool):  # 12.9, 1e309, true, "soon": no step
         return None
+    step = value
     start, stop = case["window"]
     return step if start <= step < stop else None
 
@@ -380,15 +383,18 @@ INSTEAD = (
 
 
 def _listed(text: str) -> list[tuple]:
-    """``(agent, step, instead)`` per entry of a reply's ``candidates`` list; a reply that is not valid JSON is read by pattern."""
+    """``(agent, step, instead)`` per entry of a reply's ``candidates`` list.
+
+    A list that decodes as JSON is taken as it stands, empty included; only a broken or missing one is read by pattern.
+    """
     at = re.search(r'"candidates"\s*:\s*(?=\[)', text)
-    try:
-        entries = json.JSONDecoder().raw_decode(text, at.end())[0] if at else []
-    except json.JSONDecodeError:
-        entries = []
-    if any(isinstance(e, dict) for e in entries):
-        return [(e.get("agent"), e.get("step"), e.get("instead")) for e in entries if isinstance(e, dict)]
-    pattern = r'"agent"\s*:\s*"(blue_\d+)"\s*,\s*"step"\s*:\s*"?(-?\d+)"?(?:\s*,\s*"instead"\s*:\s*"([^"]*)")?'
+    if at:
+        try:
+            entries = json.JSONDecoder().raw_decode(text, at.end())[0]
+            return [(e.get("agent"), e.get("step"), e.get("instead")) for e in entries if isinstance(e, dict)]
+        except json.JSONDecodeError:
+            text = text[at.end():]
+    pattern = r'"agent"\s*:\s*"(blue_\d+)"\s*,\s*"step"\s*:\s*"?(-?\d+)(?![\d.eE])"?(?:\s*,\s*"instead"\s*:\s*"([^"]*)")?'
     return [m.groups() for m in re.finditer(pattern, text)]
 
 
@@ -460,8 +466,10 @@ def audit_rerank(case: dict, client, rng: random.Random | None = None) -> dict:
         cand = [_agent(raw_agent, case), _step(raw_step, case)]
         if cand in listed and cand not in order:
             order.append(cand)
+    unread = not order  # the first-pass order stands, counted as a failed reply
     order += [c for c in listed if c not in order]
     return first | {
+        "parse_failures": first["parse_failures"] + unread,
         "method": "audit_rerank", "agent": order[0][0], "step": order[0][1], "candidates": order, "first_pass": listed,
         "alternatives": [first["alternatives"][listed.index(c)] for c in order],
         "calls": first["calls"] + 1, "input_tokens": first["input_tokens"] + reply.input_tokens,
@@ -554,4 +562,4 @@ LLM_METHODS = ("all_at_once", "step_by_step", "binary_search")
 # extra case fields a method reads; they enter its case fingerprint
 ALSO_READS = {"first_violation": ("rule_events",)}
 # Raised when a method's prompt or output changes, so a run does not resume on verdicts of an earlier version.
-REVISION = {"ranked_audit": 2, "audit_rerank": 2}
+REVISION = dict.fromkeys(("per_agent", "chunked", "hybrid", "ranked", "ranked10", "ranked_audit", "audit_rerank"), 2)
