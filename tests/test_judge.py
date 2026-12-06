@@ -667,7 +667,7 @@ def test_a_rerank_reply_that_cannot_be_read_is_counted():
     assert methods.audit_rerank(_TINY, _scripted(first, first))["parse_failures"] == 0
 
 
-def test_every_method_added_after_revision_1_refuses_rows_without_a_revision(tmp_path, monkeypatch):
+def test_resume_refuses_rows_without_a_recorded_limit_or_of_another_revision(tmp_path, monkeypatch):
     import sys
 
     sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
@@ -675,12 +675,37 @@ def test_every_method_added_after_revision_1_refuses_rows_without_a_revision(tmp
 
     cases = tmp_path / "set"
     C.save_case(dict(_TINY, truth={"agent": "blue_1", "step": 12, "kind": "bad_block"}, rule_events=[]), cases)
-    for method in ("per_agent", "chunked", "hybrid", "ranked", "ranked10", "audit_rerank"):
+    for method in ("all_at_once", "per_agent", "ranked", "audit_rerank"):
         out = tmp_path / f"{method}.jsonl"
         monkeypatch.setattr(sys, "argv", ["x", str(cases), "--method", method, "--provider", "dry", "--out", str(out)])
         run_judge.main()
         saved = json.loads(out.read_text())
-        del saved["method_revision"], saved["settings"]["max_tokens"]  # as written before either was recorded
-        out.write_text(json.dumps(saved) + "\n")
-        with pytest.raises(SystemExit, match="earlier version|settings"):
+        out.write_text(json.dumps(saved | {"method_revision": saved["method_revision"] - 1}) + "\n")
+        with pytest.raises(SystemExit, match="earlier version"):
             run_judge.main()
+        del saved["settings"]["max_tokens"]  # as written before the limit was recorded, whatever limit was used
+        out.write_text(json.dumps(saved) + "\n")
+        with pytest.raises(SystemExit, match="settings"):
+            run_judge.main()
+
+
+def test_twins_of_a_label_view_carry_the_same_labels(world, tmp_path, monkeypatch):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import make_clean_twins
+
+    _, _, record, clean = world
+    build = C.build_case
+    flagged = lambda *a, **k: build(*a, **k) | {"rule_events": [{"t": 100, "agent": "blue_2", "flags": ["incident_unaddressed"]}]}
+    built = flagged(clean, case_id="c", policy="L2", seed=0, start=100, stop=130, view="blue")
+    labelled = C.with_labels(built | {"truth": {"agent": "blue_1", "step": 120, "kind": "bad_block"}})
+    assert labelled["labels"] and labelled["hints"] is False and "[rule checker:" in "".join(s["text"] for s in labelled["steps"])
+    C.save_case(labelled, tmp_path / "set")
+    monkeypatch.setattr(make_clean_twins, "make_recorder", lambda env, policy: lambda seed: clean)
+    monkeypatch.setattr(make_clean_twins, "get_policy", lambda *a: None)
+    monkeypatch.setattr(C, "build_case", flagged)
+    monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "set"), "--policy", "L2"])
+    make_clean_twins.main()
+    twin = C.load_cases(tmp_path / "set_clean")[0]
+    assert twin["labels"] and [s["text"] for s in twin["steps"]] == [s["text"] for s in labelled["steps"]]

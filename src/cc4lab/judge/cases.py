@@ -165,7 +165,10 @@ def with_view(case: dict, *, view: str | None = None, include_rules: bool | None
 
 
 def with_labels(case: dict, skip: tuple[str, ...] = ("firewall_mismatch",)) -> dict:
-    """A copy of ``case`` whose log prints the rule checker's flags after each action, from ``rule_events``."""
+    """A copy of ``case`` whose log prints the rule checker's flags after each action, from ``rule_events``.
+
+    Marked ``labels``; ``hints`` stays as built, since that names the renderer's own label format.
+    """
     import re
 
     flags = {(e["t"], e["agent"]): [f for f in e["flags"] if f not in skip] for e in case["rule_events"]}
@@ -182,4 +185,4 @@ def with_labels(case: dict, skip: tuple[str, ...] = ("firewall_mismatch",)) -> d
             "firewall_unaddressed: a link into its zones was out of line and it did not fix it. incident_unaddressed: "
             "a host of its showed a malicious-process alert and it did not Remove it. restore_unjustified: it Restored "
             "a host that showed no alert. The check knows nothing about what an action cost.")
-    return dict(case) | {"hints": True, "preamble": case["preamble"] + note, "steps": steps}
+    return dict(case) | {"labels": True, "preamble": case["preamble"] + note, "steps": steps}

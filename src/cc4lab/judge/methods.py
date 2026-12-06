@@ -561,5 +561,6 @@ METHODS = {
 LLM_METHODS = ("all_at_once", "step_by_step", "binary_search")
 # extra case fields a method reads; they enter its case fingerprint
 ALSO_READS = {"first_violation": ("rule_events",)}
-# Raised when a method's prompt or output changes, so a run does not resume on verdicts of an earlier version.
-REVISION = dict.fromkeys(("per_agent", "chunked", "hybrid", "ranked", "ranked10", "ranked_audit", "audit_rerank"), 2)
+# Version of the judge prompts and reply parsers as a whole. Raise it with any change to either, so that a run never
+# resumes on verdicts given or read differently.
+REVISION = 3

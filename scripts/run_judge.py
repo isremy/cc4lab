@@ -95,13 +95,13 @@ def main() -> None:
                 if p.get("case_hash") != hashes[(p["case_id"], p["method"])]:
                     raise SystemExit(f"{out} holds a verdict for {p['case_id']} given on a different version of that case "
                                      "(or saved before verdicts recorded the case). Use another --out file.")
-                # methods at revision 1 ran with a fixed limit of 16000 before the limit was recorded
-                if p["method"] not in BASELINES and {"max_tokens": 16000} | (p.get("settings") or {}) != settings:
-                    raise SystemExit(f"{out} was written with settings {p.get('settings')}, this run uses {settings}. "
+                if p["method"] not in BASELINES and p.get("settings") != settings:
+                    raise SystemExit(f"{out} was written with settings {p.get('settings')}, this run uses {settings} "
+                                     "(a verdict saved before the output limit was recorded counts as different). "
                                      "Use another --out file.")
-                if p.get("method_revision", 1) != REVISION.get(p["method"], 1):
-                    raise SystemExit(f"{out} holds {p['method']} verdicts from an earlier version of that method. "
-                                     "Use another --out file.")
+                if p["method"] not in BASELINES and p.get("method_revision") != REVISION:
+                    raise SystemExit(f"{out} holds {p['method']} verdicts from an earlier version of the judge prompts "
+                                     "or parsers. Use another --out file.")
             done[(p["case_id"], p["method"])] = p
     todo = [(c, m) for c in cases for m in methods if (c["id"], m) not in done]
     print(f"[judge] {len(cases)} cases x {len(methods)} methods on {client.provider}:{client.model}; "
@@ -115,7 +115,7 @@ def main() -> None:
         pred = METHODS[method](case, client, random.Random(f"{case['id']}/{method}"))
         pred["thinking_setting"] = thinking_setting
         pred["settings"] = settings
-        pred["method_revision"] = REVISION.get(method, 1)
+        pred["method_revision"] = REVISION
         pred["case_hash"] = hashes[(case["id"], method)]
         pred["window"] = case["window"]
         return pred | {"truth": case.get("truth") and {k: case["truth"][k] for k in ("agent", "step", "kind")}}
