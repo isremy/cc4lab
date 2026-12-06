@@ -40,6 +40,8 @@ def main() -> None:
         start, stop = p["window"]
         twin = C.build_case(clean[p["seed"]], case_id=p["id"], policy=p["policy"], seed=p["seed"], start=start, stop=stop,
                             view=p["view"], hints=p["hints"], include_rules=p["include_rules"])
+        if p.get("labels"):
+            twin = C.with_labels(twin)
         # same preamble as the planted case, whatever rules text it was built with
         twin["preamble"] = p["preamble"]
         first = p["truth"]["step"] - start  # logs must agree up to the planted step

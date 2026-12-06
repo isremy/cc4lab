@@ -564,3 +564,167 @@ def test_a_fault_that_does_not_take_effect_is_rejected_not_fatal(world):
     on_busy = P.Fault(fault.kind, agent, busy[0], fault.actions)  # a busy agent ignores the forced Block
     with pytest.raises(P.PlantingFailed, match="did not run"):
         P.measure_harm(record, 0, on_busy, horizon=20, n_futures=0, clean=clean)
+
+
+def test_ranked_audit_keeps_the_proposed_action_per_candidate():
+    case = {"id": "c", "window": [10, 20], "agents": ["blue_0", "blue_1"], "preamble": "", "truth": None,
+            "steps": [{"t": t, "text": f"Step {t}"} for t in range(10, 20)]}
+
+    class Client:
+        provider, model = "test", "scripted"
+
+        def complete(self, system, parts, question, *, cache=False):
+            assert '"instead"' in question
+            return clients.Reply(json.dumps({"candidates": [
+                {"agent": "blue_1", "step": 12, "instead": "Allow a->b", "reason": "x"},
+                {"agent": "blue_0", "step": 15, "reason": "no action given"},
+                {"agent": "blue_1", "step": 99, "instead": "Sleep", "reason": "outside the window"}]}), 1, 1, 0)
+
+    out = methods.ranked_audit(case, Client())
+    assert out["candidates"] == [["blue_1", 12], ["blue_0", 15]]
+    assert out["alternatives"] == ["Allow a->b", None]
+    assert "alternatives" not in methods.ranked10(case, type("C", (Client,), {"complete": lambda self, *a, **k: clients.Reply("{}", 1, 1, 0)})())
+
+
+_TINY = {"id": "c", "window": [10, 20], "agents": ["blue_0", "blue_1"], "preamble": "", "truth": None,
+         "steps": [{"t": t, "text": f"Step {t}"} for t in range(10, 20)]}
+
+
+def _scripted(*texts):
+    replies = iter(texts)
+    return type("Client", (), {"provider": "test", "model": "scripted",
+                               "complete": lambda self, *a, **k: clients.Reply(next(replies), 1, 1, 0)})()
+
+
+def test_ranked_reads_candidates_whatever_the_key_order():
+    reply = json.dumps({"candidates": [{"step": 12, "agent": "blue_1", "reason": "x", "instead": "Sleep"},
+                                       {"agent": "blue_0", "reason": "y", "step": "15", "instead": "Allow a->b"}]})
+    out = methods.ranked_audit(_TINY, _scripted(reply))
+    assert out["candidates"] == [["blue_1", 12], ["blue_0", 15]] and out["alternatives"] == ["Sleep", "Allow a->b"]
+    cut = '{"candidates": [{"agent": "blue_1", "step": 12, "instead": "Sleep", "reason": "x"}, {"agent": "blue_0", "step": 15, "inst'
+    out = methods.ranked_audit(_TINY, _scripted(cut))  # a reply cut off mid-list is still read
+    assert out["candidates"] == [["blue_1", 12], ["blue_0", 15]] and out["alternatives"] == ["Sleep", None]
+
+
+def test_audit_rerank_moves_each_action_with_its_candidate():
+    first = json.dumps({"candidates": [{"agent": "blue_1", "step": 12, "instead": "Sleep"},
+                                       {"agent": "blue_0", "step": 15, "instead": "Allow a->b"}]})
+    second = json.dumps({"candidates": [{"agent": "blue_0", "step": 15}, {"agent": "blue_1", "step": 12}]})
+    out = methods.audit_rerank(_TINY, _scripted(first, second))
+    assert out["candidates"] == [["blue_0", 15], ["blue_1", 12]] and out["alternatives"] == ["Allow a->b", "Sleep"]
+
+
+def test_per_agent_pick_must_be_one_of_the_findings():
+    finding = lambda step, cost: json.dumps({"step": step, "cost": cost, "reason": "r"})
+    mixed = json.dumps({"agent": "blue_0", "step": 15, "reason": "agent of one finding, step of the other"})
+    out = methods.per_agent(_TINY, _scripted(finding(12, 3), finding(15, 7), mixed))
+    assert (out["agent"], out["step"]) == ("blue_1", 15) and out["parse_failures"] == 1
+
+
+def test_resume_refuses_another_output_limit_or_method_version(tmp_path, monkeypatch):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import run_judge
+
+    cases, out = tmp_path / "set", tmp_path / "out.jsonl"
+    C.save_case(dict(_TINY, truth={"agent": "blue_1", "step": 12, "kind": "bad_block"}, rule_events=[]), cases)
+    argv = ["x", str(cases), "--method", "ranked_audit", "--provider", "dry", "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", argv)
+    run_judge.main()
+    run_judge.main()
+    assert len(out.read_text().splitlines()) == 1
+    monkeypatch.setattr(sys, "argv", argv + ["--max-tokens", "32000"])
+    with pytest.raises(SystemExit, match="settings"):
+        run_judge.main()
+    saved = json.loads(out.read_text())
+    del saved["method_revision"]  # as written before ranked_audit asked for the action
+    out.write_text(json.dumps(saved) + "\n")
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit, match="earlier version"):
+        run_judge.main()
+
+
+def test_a_step_must_be_a_whole_number_in_the_window():
+    assert [methods._step(v, _TINY) for v in (12, "12", 12.0, 12.9, "12.9", 1e309, True, None, 99)] == [12, 12, 12] + [None] * 6
+    reply = '{"candidates": [{"agent": "blue_1", "step": 12.9}, {"agent": "blue_0", "step": 1e309}, {"agent": "blue_0", "step": 15}]}'
+    assert methods.ranked10(_TINY, _scripted(reply))["candidates"] == [["blue_0", 15]]
+    cut = '{"candidates": [{"agent": "blue_1", "step": 12.9, "reason": "x"}, {"agent": "blue_0", "step": 15, "rea'
+    assert methods.ranked10(_TINY, _scripted(cut))["candidates"] == [["blue_0", 15]]
+
+
+def test_an_empty_candidate_list_is_no_verdict():
+    reply = '{"candidates": [], "excluded": [{"agent": "blue_1", "step": 12, "reason": "justified"}]}'
+    out = methods.ranked_audit(_TINY, _scripted(reply))
+    assert out["candidates"] == [] and out["agent"] is None and out["parse_failures"] == 1
+
+
+def test_a_rerank_reply_that_cannot_be_read_is_counted():
+    first = json.dumps({"candidates": [{"agent": "blue_1", "step": 12, "instead": "Sleep"},
+                                       {"agent": "blue_0", "step": 15, "instead": "Allow a->b"}]})
+    out = methods.audit_rerank(_TINY, _scripted(first, ""))
+    assert out["candidates"] == [["blue_1", 12], ["blue_0", 15]] and out["parse_failures"] == 1
+    assert methods.audit_rerank(_TINY, _scripted(first, first))["parse_failures"] == 0
+
+
+def test_resume_refuses_rows_without_a_recorded_limit_or_of_another_revision(tmp_path, monkeypatch):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import run_judge
+
+    cases = tmp_path / "set"
+    C.save_case(dict(_TINY, truth={"agent": "blue_1", "step": 12, "kind": "bad_block"}, rule_events=[]), cases)
+    for method in ("all_at_once", "per_agent", "ranked", "audit_rerank"):
+        out = tmp_path / f"{method}.jsonl"
+        monkeypatch.setattr(sys, "argv", ["x", str(cases), "--method", method, "--provider", "dry", "--out", str(out)])
+        run_judge.main()
+        saved = json.loads(out.read_text())
+        out.write_text(json.dumps(saved | {"method_revision": saved["method_revision"] - 1}) + "\n")
+        with pytest.raises(SystemExit, match="earlier version"):
+            run_judge.main()
+        del saved["settings"]["max_tokens"]  # as written before the limit was recorded, whatever limit was used
+        out.write_text(json.dumps(saved) + "\n")
+        with pytest.raises(SystemExit, match="settings"):
+            run_judge.main()
+
+
+def test_twins_of_a_label_view_carry_the_same_labels(world, tmp_path, monkeypatch):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import make_clean_twins
+
+    _, _, record, clean = world
+    build = C.build_case
+    flagged = lambda *a, **k: build(*a, **k) | {"rule_events": [{"t": 100, "agent": "blue_2", "flags": ["incident_unaddressed"]}]}
+    built = flagged(clean, case_id="c", policy="L2", seed=0, start=100, stop=130, view="blue")
+    labelled = C.with_labels(built | {"truth": {"agent": "blue_1", "step": 120, "kind": "bad_block"}})
+    assert labelled["labels"] and labelled["hints"] is False and "[rule checker:" in "".join(s["text"] for s in labelled["steps"])
+    C.save_case(labelled, tmp_path / "set")
+    monkeypatch.setattr(make_clean_twins, "make_recorder", lambda env, policy: lambda seed: clean)
+    monkeypatch.setattr(make_clean_twins, "get_policy", lambda *a: None)
+    monkeypatch.setattr(C, "build_case", flagged)
+    monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "set"), "--policy", "L2"])
+    make_clean_twins.main()
+    twin = C.load_cases(tmp_path / "set_clean")[0]
+    assert twin["labels"] and [s["text"] for s in twin["steps"]] == [s["text"] for s in labelled["steps"]]
+
+
+def test_one_output_file_does_not_mix_settings_across_batches(tmp_path, monkeypatch):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import run_judge
+
+    truth = {"agent": "blue_1", "step": 12, "kind": "bad_block"}
+    first, second, out = tmp_path / "first", tmp_path / "second", tmp_path / "out.jsonl"
+    C.save_case(dict(_TINY, id="a", truth=truth, rule_events=[]), first)
+    C.save_case(dict(_TINY, id="b", truth=truth, rule_events=[]), second)
+    run = lambda cases, *more: monkeypatch.setattr(
+        sys, "argv", ["x", str(cases), "--method", "ranked_audit", "--provider", "dry", "--out", str(out), *more]) or run_judge.main()
+    run(first)
+    with pytest.raises(SystemExit, match="settings"):
+        run(second, "--max-tokens", "32000")  # other cases, same file, another limit
+    run(second)
+    assert len(out.read_text().splitlines()) == 2

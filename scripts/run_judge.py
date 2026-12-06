@@ -37,7 +37,7 @@ from pathlib import Path
 
 from cc4lab.judge import clients, scoring
 from cc4lab.judge.cases import case_hash, load_cases
-from cc4lab.judge.methods import ALSO_READS, LLM_METHODS, METHODS
+from cc4lab.judge.methods import ALSO_READS, LLM_METHODS, METHODS, REVISION
 
 BASELINES = ("random_guess", "first_violation", "longest_sleep_run")
 
@@ -50,6 +50,7 @@ def main() -> None:
                          "(all_at_once_calibrated must be named)")
     ap.add_argument("--provider", default="dry", choices=clients.PROVIDERS, help="dry (default) calls no model")
     ap.add_argument("--model", help="model id (required for every provider except dry)")
+    ap.add_argument("--max-tokens", type=int, default=16000, help="output token limit per call (thinking included)")
     ap.add_argument("--effort", help="thinking effort passed to the model (low, medium, high, ...); default: the model's own")
     think = ap.add_mutually_exclusive_group()
     think.add_argument("--no-thinking", action="store_true",
@@ -67,7 +68,7 @@ def main() -> None:
         methods += list(LLM_METHODS) if m == "all" else list(BASELINES) if m == "baselines" else [m]
     methods = list(dict.fromkeys(methods))
     cases = [c for c in load_cases(args.cases) if "steps" in c][: args.max_cases]
-    client = clients.make_client(args.provider, args.model, effort=args.effort, region=args.region,
+    client = clients.make_client(args.provider, args.model, effort=args.effort, region=args.region, max_tokens=args.max_tokens,
                                  thinking=False if args.no_thinking else True if args.thinking else None)
     tag = f"{args.cases.stem if args.cases.is_file() else args.cases.name}__{client.provider}__{client.model.replace('/', '_')}"
     if args.effort:
@@ -77,7 +78,7 @@ def main() -> None:
     if args.thinking:
         tag += "__think"
     thinking_setting = client.thinking_setting
-    settings = {"provider": client.provider, "model": client.model, "thinking_setting": thinking_setting}
+    settings = {"provider": client.provider, "model": client.model, "thinking_setting": thinking_setting, "max_tokens": args.max_tokens}
     if args.provider != "dry":
         print(f"[judge] thinking: {thinking_setting}"
               + ("  (not matched across models: do not compare this run with other models)" if thinking_setting == "model default" else ""))
@@ -89,14 +90,19 @@ def main() -> None:
     if out.exists():
         for line in out.read_text().splitlines():
             p = json.loads(line)
-            if (p["case_id"], p["method"]) in hashes:
-                # reuse only for the same case content and settings
-                if p.get("case_hash") != hashes[(p["case_id"], p["method"])]:
-                    raise SystemExit(f"{out} holds a verdict for {p['case_id']} given on a different version of that case "
-                                     "(or saved before verdicts recorded the case). Use another --out file.")
-                if p["method"] not in BASELINES and p.get("settings") != settings:
-                    raise SystemExit(f"{out} was written with settings {p.get('settings')}, this run uses {settings}. "
+            if p["method"] in methods and p["method"] not in BASELINES:
+                # one file, one run: every saved verdict of a requested method, also for cases not in this batch
+                if p.get("settings") != settings:
+                    raise SystemExit(f"{out} was written with settings {p.get('settings')}, this run uses {settings} "
+                                     "(a verdict saved before the output limit was recorded counts as different). "
                                      "Use another --out file.")
+                if p.get("method_revision") != REVISION:
+                    raise SystemExit(f"{out} holds {p['method']} verdicts from an earlier version of the judge prompts "
+                                     "or parsers. Use another --out file.")
+            # reuse only for the same case content
+            if (p["case_id"], p["method"]) in hashes and p.get("case_hash") != hashes[(p["case_id"], p["method"])]:
+                raise SystemExit(f"{out} holds a verdict for {p['case_id']} given on a different version of that case "
+                                 "(or saved before verdicts recorded the case). Use another --out file.")
             done[(p["case_id"], p["method"])] = p
     todo = [(c, m) for c in cases for m in methods if (c["id"], m) not in done]
     print(f"[judge] {len(cases)} cases x {len(methods)} methods on {client.provider}:{client.model}; "
@@ -110,6 +116,7 @@ def main() -> None:
         pred = METHODS[method](case, client, random.Random(f"{case['id']}/{method}"))
         pred["thinking_setting"] = thinking_setting
         pred["settings"] = settings
+        pred["method_revision"] = REVISION
         pred["case_hash"] = hashes[(case["id"], method)]
         pred["window"] = case["window"]
         return pred | {"truth": case.get("truth") and {k: case["truth"][k] for k in ("agent", "step", "kind")}}

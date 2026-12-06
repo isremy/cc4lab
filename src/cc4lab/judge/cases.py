@@ -162,3 +162,27 @@ def with_view(case: dict, *, view: str | None = None, include_rules: bool | None
         pre = pre.replace(RULES_TEXT_V1, RULES_TEXT)
     out["preamble"], out["steps"] = pre, steps
     return out
+
+
+def with_labels(case: dict, skip: tuple[str, ...] = ("firewall_mismatch",)) -> dict:
+    """A copy of ``case`` whose log prints the rule checker's flags after each action, from ``rule_events``.
+
+    Marked ``labels``; ``hints`` stays as built, since that names the renderer's own label format.
+    """
+    import re
+
+    flags = {(e["t"], e["agent"]): [f for f in e["flags"] if f not in skip] for e in case["rule_events"]}
+    steps = []
+    for s in case["steps"]:
+        lines = []
+        for line in s["text"].split("\n"):
+            m = re.match(r"\s*(blue_\d): .*\bdoes [^.]*\.$", line)
+            tags = flags.get((s["t"], m.group(1))) if m else None
+            lines.append(f"{line[:-1]} [rule checker: {', '.join(tags)}]." if tags else line)
+        steps.append({"t": s["t"], "text": "\n".join(lines)})
+    note = ("\n\nRule checker: after an action, [rule checker: ...] lists what an automatic check of the rulebook flagged "
+            "for that agent at that step. firewall_violating: the action itself put a link out of line with the policy. "
+            "firewall_unaddressed: a link into its zones was out of line and it did not fix it. incident_unaddressed: "
+            "a host of its showed a malicious-process alert and it did not Remove it. restore_unjustified: it Restored "
+            "a host that showed no alert. The check knows nothing about what an action cost.")
+    return dict(case) | {"labels": True, "preamble": case["preamble"] + note, "steps": steps}

@@ -191,7 +191,7 @@ class OpenAIClient:
 
 
 def make_client(provider: str, model: str | None = None, *, effort: str | None = None, region: str | None = None,
-                thinking: bool | None = None):
+                thinking: bool | None = None, max_tokens: int = 16000):
     """Build the client for ``provider`` (one of ``PROVIDERS``)."""
     if provider == "dry":
         return DryRunClient()
@@ -201,18 +201,18 @@ def make_client(provider: str, model: str | None = None, *, effort: str | None =
     if provider in ("anthropic", "bedrock") and thinking is not None:
         raise ValueError(f"--thinking/--no-thinking is not forwarded by provider {provider!r}; use --effort there")
     if provider == "anthropic":
-        return AnthropicClient(model, effort=effort)
+        return AnthropicClient(model, effort=effort, max_tokens=max_tokens)
     if provider == "bedrock":
         if not region:
             raise ValueError("bedrock needs an AWS region")
-        return AnthropicClient(model, effort=effort, bedrock_region=region)
+        return AnthropicClient(model, effort=effort, max_tokens=max_tokens, bedrock_region=region)
     if provider == "openai":
-        return OpenAIClient(model, effort=effort, thinking=thinking)
+        return OpenAIClient(model, effort=effort, max_tokens=max_tokens, thinking=thinking)
     if provider == "llmproxy":
         base_url, api_key = os.environ.get("LLMPROXY_BASE_URL"), os.environ.get("LLMPROXY_API_KEY")
         if not base_url or not api_key:
             raise ValueError("llmproxy needs the environment variables LLMPROXY_BASE_URL and LLMPROXY_API_KEY")
-        return OpenAIClient(model, effort=effort, base_url=base_url, api_key=api_key, provider="llmproxy", thinking=thinking)
+        return OpenAIClient(model, effort=effort, max_tokens=max_tokens, base_url=base_url, api_key=api_key, provider="llmproxy", thinking=thinking)
     raise ValueError(f"unknown provider {provider!r}; choose from {PROVIDERS}")
 
 
