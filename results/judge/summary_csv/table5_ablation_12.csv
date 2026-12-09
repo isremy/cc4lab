@@ -1,0 +1,21 @@
+model,view,method,n,agent_pct,joint0_pct,joint5_pct,early_bias
+Gemma 4 31B,blue_rules,all_at_once,12,16.67,8.33,16.67,8/12
+Gemma 4 31B,blue_rules,cf_cot,12,8.33,0.0,0.0,12/12
+Gemma 4 31B,blue_rules,binary_search,12,25.0,8.33,8.33,5/12
+Gemma 4 31B,full_rules,all_at_once,12,8.33,0.0,0.0,8/12
+Gemma 4 31B,blue_norules,all_at_once,12,25.0,8.33,8.33,8/12
+DeepSeek v4.1 Flash,blue_rules,all_at_once,12,25.0,25.0,25.0,6/12
+DeepSeek v4.1 Flash,blue_rules,cf_cot,12,58.33,33.33,33.33,5/12
+DeepSeek v4.1 Flash,blue_rules,binary_search,12,25.0,8.33,16.67,1/12
+DeepSeek v4.1 Flash,full_rules,all_at_once,12,50.0,41.67,41.67,2/12
+DeepSeek v4.1 Flash,blue_norules,all_at_once,12,50.0,41.67,50.0,1/12
+Kimi K3,blue_rules,all_at_once,12,66.67,50.0,50.0,5/12
+Kimi K3,blue_rules,cf_cot,12,58.33,41.67,50.0,3/12
+Kimi K3,blue_rules,binary_search,12,50.0,41.67,41.67,3/12
+Kimi K3,full_rules,all_at_once,12,50.0,41.67,41.67,5/12
+Kimi K3,blue_norules,all_at_once,12,66.67,58.33,58.33,3/12
+Qwen 3.6 (--no-think),blue_rules,all_at_once,12,16.67,0.0,0.0,7/12
+Qwen 3.6 (--no-think),blue_rules,cf_cot,12,16.67,0.0,8.33,8/12
+Qwen 3.6 (--no-think),blue_rules,binary_search,12,16.67,0.0,16.67,4/12
+Qwen 3.6 (--no-think),full_rules,all_at_once,12,16.67,0.0,8.33,9/12
+Qwen 3.6 (--no-think),blue_norules,all_at_once,12,33.33,0.0,8.33,9/12

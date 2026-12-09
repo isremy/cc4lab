@@ -243,6 +243,21 @@ uv run python scripts/make_case_views.py results/judge/cases/L2_planted_w60_full
 uv run python scripts/run_judge.py results/judge/cases/L2_planted_w60__blue_rules --method all --method baselines --provider dry
 ```
 
+## SCM/CED and logged paper results
+
+Layer-2 Structural Causal Model Counterfactual Effect Decomposition (CED) lives in `src/cc4lab/ced.py`,
+with evaluation and LLM-oracle audit scripts in `scripts/eval_ced.py`, `scripts/ced_on_cases.py`, and
+`scripts/audit_llm_with_ced.py`.
+
+Logged outputs reproducing all paper tables live in `results/ced/` (natural-window mechanisms, Table 3)
+and `results/judge/` (64-case mixed-fault benchmark, 12-case open-weight ablations, and 1,930-verdict
+counterfactual oracle audit; Tables 4–6). See `results/ced/README.md` and `results/judge/README.md` for
+exact reproduction commands, or regenerate all paper tables directly from the saved logs:
+
+```bash
+uv run python scripts/summarize_paper_tables.py
+```
+
 ## Spikes (Milestone 1)
 
 ```bash

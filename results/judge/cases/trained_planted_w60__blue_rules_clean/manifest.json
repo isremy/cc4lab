@@ -1,0 +1,18 @@
+{
+ "derived_from": "results/judge/cases/trained_planted_w60__blue_rules",
+ "twins": true,
+ "cases": [
+  "trained_s0_bad_block_a0_t60",
+  "trained_s0_bad_block_a3_t255",
+  "trained_s0_bad_block_a3_t307",
+  "trained_s1_bad_block_a0_t36",
+  "trained_s1_bad_block_a1_t130",
+  "trained_s1_bad_block_a4_t457",
+  "trained_s2_bad_block_a0_t214",
+  "trained_s2_bad_block_a4_t337",
+  "trained_s2_bad_block_a4_t75",
+  "trained_s3_bad_block_a2_t172",
+  "trained_s3_bad_block_a3_t95",
+  "trained_s3_bad_block_a4_t446"
+ ]
+}

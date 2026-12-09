@@ -1,0 +1,501 @@
+{
+  "backend": {
+    "jax_version": "0.10.0",
+    "backend": "cpu",
+    "devices": [
+      "cpu:0"
+    ],
+    "jaxborg_commit": "b85bc324851808708a597b2bba3a84994ffff7d9",
+    "jaxborg_dir": "/Users/isaacremy/cc4lab/.venv/lib/python3.11/site-packages/jaxborg"
+  },
+  "checkpoint": "/Users/isaacremy/cc4lab-exp/ippo_jax/default_seed42/model_default_seed42.safetensors",
+  "checkpoint_info": {
+    "recipe": "default",
+    "arch": {
+      "name": "shared",
+      "hidden_dim": 256,
+      "hidden_layers": 2,
+      "activation": "tanh"
+    },
+    "algorithm": "ippo",
+    "seed": 42,
+    "total_steps": 500000,
+    "backend": "jax",
+    "git_commit": "",
+    "git_branch": "",
+    "timestamp": "2026-11-24T11:26:24",
+    "train_run_id": "ebd50395fac84099860e480b3f0fe8b0"
+  },
+  "args": {
+    "model": "/Users/isaacremy/cc4lab-exp/ippo_jax/default_seed42/model_default_seed42.safetensors",
+    "exp": "all",
+    "seeds": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "window": 20,
+    "lookback": 10,
+    "tail": 20,
+    "top_k": 3,
+    "n_cases": 6,
+    "n_icc": 3,
+    "keys": 16,
+    "icc_block": 10,
+    "icc_outer": 16,
+    "icc_inner": 8,
+    "outcome": "total",
+    "cost_mode": "raw",
+    "out_dir": "/Users/isaacremy/cc4lab/results/ced"
+  },
+  "horizon": 50,
+  "elapsed_s": 243.1467102910392,
+  "comparisons": [
+    {
+      "seed": 1,
+      "branch_t": 408,
+      "policy_shapley_sleep": {
+        "realized": [
+          -187.5,
+          -2.000000238418579,
+          0.0,
+          -6.0,
+          -4.499999523162842
+        ],
+        "expected_mean": [
+          -19.1875009983778,
+          -2.6875001192092896,
+          -2.125000201165676,
+          0.4374999701976776,
+          -4.500000216066837
+        ],
+        "expected_se": [
+          15.70455540194454,
+          0.9474472296546341,
+          0.36371922172824867,
+          2.2784657444042877,
+          0.9714680286213911
+        ],
+        "total_gap_expected": -28.0625
+      },
+      "policy_shapley_rulebook": {
+        "realized": [
+          -325.4999694824219,
+          -2.000000238418579,
+          0.0,
+          -6.0,
+          -12.500000953674316
+        ],
+        "expected_mean": [
+          -171.84375095367432,
+          -2.6875001192092896,
+          -2.125000201165676,
+          0.4374999701976776,
+          -13.281250298023224
+        ],
+        "expected_se": [
+          15.008448808596235,
+          0.9474472296546341,
+          0.36371922172824867,
+          2.2784657444042877,
+          1.7535492511051451
+        ],
+        "total_gap_expected": -189.5
+      },
+      "top_single_actions_here": [
+        {
+          "seed": 1,
+          "window_term": "total",
+          "win_start": 418,
+          "win_end": 438,
+          "dominant_subnet": "RESTRICTED_ZONE_A",
+          "branch_t": 408,
+          "agent_id": 0,
+          "fac_action": 106,
+          "fac_label": "Restore(h=68,RESTRICTED_ZONE_A)",
+          "fac_type": "Restore",
+          "alt_action": 0,
+          "alt_label": "Sleep",
+          "alt_type": "Sleep",
+          "y_fac": -500.0,
+          "tcfe_realized": 180.0,
+          "abs_tcfe": 180.0
+        },
+        {
+          "seed": 1,
+          "window_term": "total",
+          "win_start": 418,
+          "win_end": 438,
+          "dominant_subnet": "RESTRICTED_ZONE_A",
+          "branch_t": 408,
+          "agent_id": 0,
+          "fac_action": 106,
+          "fac_label": "Restore(h=68,RESTRICTED_ZONE_A)",
+          "fac_type": "Restore",
+          "alt_action": 1,
+          "alt_label": "Monitor",
+          "alt_type": "Monitor",
+          "y_fac": -500.0,
+          "tcfe_realized": 180.0,
+          "abs_tcfe": 180.0
+        },
+        {
+          "seed": 1,
+          "window_term": "total",
+          "win_start": 418,
+          "win_end": 438,
+          "dominant_subnet": "RESTRICTED_ZONE_A",
+          "branch_t": 408,
+          "agent_id": 0,
+          "fac_action": 106,
+          "fac_label": "Restore(h=68,RESTRICTED_ZONE_A)",
+          "fac_type": "Restore",
+          "alt_action": 51,
+          "alt_label": "Remove(h=63,RESTRICTED_ZONE_A,srv)",
+          "alt_type": "Remove",
+          "y_fac": -500.0,
+          "tcfe_realized": 180.0,
+          "abs_tcfe": 180.0
+        },
+        {
+          "seed": 1,
+          "window_term": "total",
+          "win_start": 418,
+          "win_end": 438,
+          "dominant_subnet": "RESTRICTED_ZONE_A",
+          "branch_t": 408,
+          "agent_id": 0,
+          "fac_action": 106,
+          "fac_label": "Restore(h=68,RESTRICTED_ZONE_A)",
+          "fac_type": "Restore",
+          "alt_action": 56,
+          "alt_label": "Remove(h=66,RESTRICTED_ZONE_A)",
+          "alt_type": "Remove",
+          "y_fac": -500.0,
+          "tcfe_realized": 180.0,
+          "abs_tcfe": 180.0
+        },
+        {
+          "seed": 1,
+          "window_term": "total",
+          "win_start": 418,
+          "win_end": 438,
+          "dominant_subnet": "RESTRICTED_ZONE_A",
+          "branch_t": 408,
+          "agent_id": 4,
+          "fac_action": 138,
+          "fac_label": "Restore(h=53,PUBLIC_ACCESS_ZONE)",
+          "fac_type": "Restore",
+          "alt_action": 200,
+          "alt_label": "BlockTraffic(OPERATIONAL_ZONE_A->ADMIN_NETWORK)",
+          "alt_type": "BlockTraffic",
+          "y_fac": -500.0,
+          "tcfe_realized": -36.0,
+          "abs_tcfe": 36.0
+        }
+      ],
+      "decomposed_here": [
+        {
+          "agent_id": 0,
+          "intervention": "Restore(h=68,RESTRICTED_ZONE_A) -> Sleep",
+          "realized": {
+            "y_fac": -500.0,
+            "y_cf": -320.0,
+            "tcfe": 180.0,
+            "tot_ase": 179.0,
+            "sse": 1.0,
+            "r_sse": -1.0,
+            "neg_r_sse": 1.0,
+            "non_additivity": 0.0,
+            "ase_sv": [
+              183.99998474121094,
+              0.0,
+              0.0,
+              0.0,
+              -5.000000476837158
+            ],
+            "self_ase_sv": 183.99998474121094,
+            "other_agents_ase_sv": -5.000000476837158
+          },
+          "expected": {
+            "tcfe_mean": 30.25,
+            "tcfe_se": 19.793622710358,
+            "tot_ase_mean": 20.625,
+            "tot_ase_se": 12.494290362668329,
+            "sse_mean": 1.375,
+            "sse_se": 0.17969882210706523,
+            "r_sse_mean": -9.625,
+            "r_sse_se": 14.75434258108439,
+            "neg_r_sse_mean": 9.625,
+            "non_additivity_mean": 8.25,
+            "ase_sv_mean": [
+              20.99999848008156,
+              0.0,
+              0.0,
+              0.0,
+              -0.375000037252903
+            ],
+            "ase_sv_se": [
+              12.747874582306116,
+              0.0,
+              0.0,
+              0.0,
+              0.3145764650006652
+            ],
+            "self_ase_sv_mean": 20.99999848008156,
+            "other_agents_ase_sv_mean": -0.375000037252903
+          }
+        },
+        {
+          "agent_id": 4,
+          "intervention": "Restore(h=53,PUBLIC_ACCESS_ZONE) -> Sleep",
+          "realized": {
+            "y_fac": -500.0,
+            "y_cf": -499.0,
+            "tcfe": 1.0,
+            "tot_ase": 1.0,
+            "sse": 1.0,
+            "r_sse": 0.0,
+            "neg_r_sse": -0.0,
+            "non_additivity": -1.0,
+            "ase_sv": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0000001192092896
+            ],
+            "self_ase_sv": 1.0000001192092896,
+            "other_agents_ase_sv": 0.0
+          },
+          "expected": {
+            "tcfe_mean": 1.0,
+            "tcfe_se": 1.2909944487358056,
+            "tot_ase_mean": -0.5625,
+            "tot_ase_se": 1.1104381642697025,
+            "sse_mean": 1.125,
+            "sse_se": 0.08539125638299665,
+            "r_sse_mean": -1.5625,
+            "r_sse_se": 0.6322496210622299,
+            "neg_r_sse_mean": 1.5625,
+            "non_additivity_mean": 0.4375,
+            "ase_sv_mean": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              -0.562500111758709
+            ],
+            "ase_sv_se": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.1104382790315839
+            ],
+            "self_ase_sv_mean": -0.562500111758709,
+            "other_agents_ase_sv_mean": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "seed": 0,
+      "branch_t": 232,
+      "policy_shapley_sleep": {
+        "realized": [
+          -5.000000476837158,
+          -18.999998092651367,
+          -4.000000476837158,
+          -2.000000238418579,
+          -5.000000476837158
+        ],
+        "expected_mean": [
+          -6.218750551342964,
+          64.62500301003456,
+          -8.75000049173832,
+          -7.187500141561031,
+          -7.906249761581421
+        ],
+        "expected_se": [
+          1.7410300556317062,
+          18.948588629530228,
+          2.5535923733731285,
+          1.0255841581479115,
+          0.6093349745231815
+        ],
+        "total_gap_expected": 34.5625
+      },
+      "policy_shapley_rulebook": {
+        "realized": [
+          -5.000000476837158,
+          -18.999998092651367,
+          -4.000000476837158,
+          -2.000000238418579,
+          -5.000000476837158
+        ],
+        "expected_mean": [
+          -6.218750551342964,
+          64.62500301003456,
+          -8.75000049173832,
+          -7.187500141561031,
+          -7.906249761581421
+        ],
+        "expected_se": [
+          1.7410300556317062,
+          18.948588629530228,
+          2.5535923733731285,
+          1.0255841581479115,
+          0.6093349745231815
+        ],
+        "total_gap_expected": 34.5625
+      },
+      "top_single_actions_here": [
+        {
+          "seed": 0,
+          "window_term": "ria",
+          "win_start": 232,
+          "win_end": 252,
+          "dominant_subnet": "OPERATIONAL_ZONE_A",
+          "branch_t": 232,
+          "agent_id": 1,
+          "fac_action": 230,
+          "fac_label": "AllowTraffic(ADMIN_NETWORK->OPERATIONAL_ZONE_A)",
+          "fac_type": "AllowTraffic",
+          "alt_action": 104,
+          "alt_label": "Restore(h=34,OPERATIONAL_ZONE_A)",
+          "alt_type": "Restore",
+          "y_fac": -576.0,
+          "tcfe_realized": 139.0,
+          "abs_tcfe": 139.0
+        },
+        {
+          "seed": 0,
+          "window_term": "ria",
+          "win_start": 232,
+          "win_end": 252,
+          "dominant_subnet": "OPERATIONAL_ZONE_A",
+          "branch_t": 232,
+          "agent_id": 1,
+          "fac_action": 230,
+          "fac_label": "AllowTraffic(ADMIN_NETWORK->OPERATIONAL_ZONE_A)",
+          "fac_type": "AllowTraffic",
+          "alt_action": 101,
+          "alt_label": "Restore(h=33,OPERATIONAL_ZONE_A,srv)",
+          "alt_type": "Restore",
+          "y_fac": -576.0,
+          "tcfe_realized": 59.0,
+          "abs_tcfe": 59.0
+        },
+        {
+          "seed": 0,
+          "window_term": "ria",
+          "win_start": 232,
+          "win_end": 252,
+          "dominant_subnet": "OPERATIONAL_ZONE_A",
+          "branch_t": 232,
+          "agent_id": 0,
+          "fac_action": 15,
+          "fac_label": "Analyse(h=76,RESTRICTED_ZONE_A)",
+          "fac_type": "Analyse",
+          "alt_action": 108,
+          "alt_label": "Restore(h=73,RESTRICTED_ZONE_A)",
+          "alt_type": "Restore",
+          "y_fac": -576.0,
+          "tcfe_realized": 28.0,
+          "abs_tcfe": 28.0
+        },
+        {
+          "seed": 0,
+          "window_term": "ria",
+          "win_start": 232,
+          "win_end": 252,
+          "dominant_subnet": "OPERATIONAL_ZONE_A",
+          "branch_t": 232,
+          "agent_id": 0,
+          "fac_action": 15,
+          "fac_label": "Analyse(h=76,RESTRICTED_ZONE_A)",
+          "fac_type": "Analyse",
+          "alt_action": 105,
+          "alt_label": "Restore(h=70,RESTRICTED_ZONE_A)",
+          "alt_type": "Restore",
+          "y_fac": -576.0,
+          "tcfe_realized": 23.0,
+          "abs_tcfe": 23.0
+        },
+        {
+          "seed": 0,
+          "window_term": "ria",
+          "win_start": 232,
+          "win_end": 252,
+          "dominant_subnet": "OPERATIONAL_ZONE_A",
+          "branch_t": 232,
+          "agent_id": 1,
+          "fac_action": 230,
+          "fac_label": "AllowTraffic(ADMIN_NETWORK->OPERATIONAL_ZONE_A)",
+          "fac_type": "AllowTraffic",
+          "alt_action": 206,
+          "alt_label": "BlockTraffic(ADMIN_NETWORK->OPERATIONAL_ZONE_A)",
+          "alt_type": "BlockTraffic",
+          "y_fac": -576.0,
+          "tcfe_realized": 23.0,
+          "abs_tcfe": 23.0
+        }
+      ],
+      "decomposed_here": [
+        {
+          "agent_id": 1,
+          "intervention": "AllowTraffic(ADMIN_NETWORK->OPERATIONAL_ZONE_A) -> Restore(h=34,OPERATIONAL_ZONE_A)",
+          "realized": {
+            "y_fac": -576.0,
+            "y_cf": -437.0,
+            "tcfe": 139.0,
+            "tot_ase": 1.0,
+            "sse": 139.0,
+            "r_sse": -138.0,
+            "neg_r_sse": 138.0,
+            "non_additivity": -1.0,
+            "ase_sv": [
+              0.0,
+              1.0000001192092896,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "self_ase_sv": 1.0000001192092896,
+            "other_agents_ase_sv": 0.0
+          },
+          "expected": {
+            "tcfe_mean": 84.75,
+            "tcfe_se": 10.665559838408234,
+            "tot_ase_mean": 4.1875,
+            "tot_ase_se": 7.958338787083646,
+            "sse_mean": 80.25,
+            "sse_se": 7.0636982759269475,
+            "r_sse_mean": -80.5625,
+            "r_sse_se": 8.704868728667499,
+            "neg_r_sse_mean": 80.5625,
+            "non_additivity_mean": 0.3125,
+            "ase_sv_mean": [
+              0.0,
+              4.187500558793545,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "ase_sv_se": [
+              0.0,
+              7.958338686781757,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "self_ase_sv_mean": 4.187500558793545,
+            "other_agents_ase_sv_mean": 0.0
+          }
+        }
+      ]
+    }
+  ]
+}

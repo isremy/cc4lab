@@ -1,0 +1,284 @@
+{
+  "backend": {
+    "jax_version": "0.10.0",
+    "backend": "cpu",
+    "devices": [
+      "cpu:0"
+    ],
+    "jaxborg_commit": "b85bc324851808708a597b2bba3a84994ffff7d9",
+    "jaxborg_dir": "/Users/isaacremy/cc4lab/.venv/lib/python3.11/site-packages/jaxborg"
+  },
+  "checkpoint": "/Users/isaacremy/cc4lab-exp/ippo_jax/default_seed42/model_default_seed42.safetensors",
+  "checkpoint_info": {
+    "recipe": "default",
+    "arch": {
+      "name": "shared",
+      "hidden_dim": 256,
+      "hidden_layers": 2,
+      "activation": "tanh"
+    },
+    "algorithm": "ippo",
+    "seed": 42,
+    "total_steps": 500000,
+    "backend": "jax",
+    "git_commit": "",
+    "git_branch": "",
+    "timestamp": "2026-11-24T11:26:24",
+    "train_run_id": "ebd50395fac84099860e480b3f0fe8b0"
+  },
+  "args": {
+    "model": "/Users/isaacremy/cc4lab-exp/ippo_jax/default_seed42/model_default_seed42.safetensors",
+    "exp": "all",
+    "seeds": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "window": 20,
+    "lookback": 10,
+    "tail": 20,
+    "top_k": 3,
+    "n_cases": 6,
+    "n_icc": 3,
+    "keys": 16,
+    "icc_block": 10,
+    "icc_outer": 16,
+    "icc_inner": 8,
+    "outcome": "total",
+    "cost_mode": "raw",
+    "out_dir": "/Users/isaacremy/cc4lab/results/ced"
+  },
+  "horizon": 50,
+  "elapsed_s": 402.9202140829293,
+  "cases": [
+    {
+      "case": {
+        "seed": 1,
+        "window_term": "ria",
+        "win_start": 163,
+        "win_end": 183,
+        "dominant_subnet": "OPERATIONAL_ZONE_A",
+        "branch_t": 153,
+        "agent_id": 1,
+        "fac_action": 218,
+        "fac_label": "AllowTraffic(RESTRICTED_ZONE_A->OPERATIONAL_ZONE_A)",
+        "fac_type": "AllowTraffic",
+        "alt_action": 105,
+        "alt_label": "Restore(h=29,OPERATIONAL_ZONE_A)",
+        "alt_type": "Restore",
+        "y_fac": -268.0,
+        "tcfe_realized": 121.0,
+        "abs_tcfe": 121.0,
+        "selection_tag": "top_abs"
+      },
+      "abs_block_ranges": [
+        [
+          154,
+          163
+        ],
+        [
+          164,
+          173
+        ],
+        [
+          174,
+          183
+        ],
+        [
+          184,
+          193
+        ],
+        [
+          194,
+          203
+        ]
+      ],
+      "r_sse": -102.2265625,
+      "var_delta": 1993.0585014763778,
+      "unc_curve": [
+        1993.0585014763778,
+        1688.986607142857,
+        1188.8392857142858,
+        743.5267857142858,
+        270.0892857142857,
+        0.0
+      ],
+      "icc": [
+        304.07189433352073,
+        500.14732142857133,
+        445.3125,
+        473.43750000000006,
+        270.0892857142857
+      ],
+      "psi": [
+        -15.596242903835037,
+        -25.65320655432423,
+        -22.84065725093358,
+        -24.283225077308337,
+        -13.853230713598814
+      ],
+      "rel_shares": [
+        0.15256546363705653,
+        0.25094462659178457,
+        0.22343172549633156,
+        0.2375432028960999,
+        0.13551498137872742
+      ],
+      "thm42_error": 1.4210854715202004e-14,
+      "gini": 0.1263348118740631
+    },
+    {
+      "case": {
+        "seed": 0,
+        "window_term": "ria",
+        "win_start": 232,
+        "win_end": 252,
+        "dominant_subnet": "OPERATIONAL_ZONE_A",
+        "branch_t": 232,
+        "agent_id": 1,
+        "fac_action": 230,
+        "fac_label": "AllowTraffic(ADMIN_NETWORK->OPERATIONAL_ZONE_A)",
+        "fac_type": "AllowTraffic",
+        "alt_action": 104,
+        "alt_label": "Restore(h=34,OPERATIONAL_ZONE_A)",
+        "alt_type": "Restore",
+        "y_fac": -576.0,
+        "tcfe_realized": 139.0,
+        "abs_tcfe": 139.0,
+        "selection_tag": "top_positive"
+      },
+      "abs_block_ranges": [
+        [
+          233,
+          242
+        ],
+        [
+          243,
+          252
+        ],
+        [
+          253,
+          262
+        ],
+        [
+          263,
+          272
+        ],
+        [
+          273,
+          282
+        ]
+      ],
+      "r_sse": -81.2421875,
+      "var_delta": 1504.4369463582677,
+      "unc_curve": [
+        1504.4369463582677,
+        1345.588169642857,
+        928.2366071428571,
+        554.3526785714287,
+        281.8080357142857,
+        0.0
+      ],
+      "icc": [
+        158.84877671541062,
+        417.3515625,
+        373.88392857142844,
+        272.54464285714295,
+        281.8080357142857
+      ],
+      "psi": [
+        -8.578107665660694,
+        -22.537703541593586,
+        -20.19037640744236,
+        -14.717880354320679,
+        -15.218119530982682
+      ],
+      "rel_shares": [
+        0.10558686231412336,
+        0.2774137949152783,
+        0.2485208366335823,
+        0.18116056210722636,
+        0.1873179440297897
+      ],
+      "thm42_error": 0.0,
+      "gini": 0.16440565589146633
+    },
+    {
+      "case": {
+        "seed": 0,
+        "window_term": "total",
+        "win_start": 311,
+        "win_end": 331,
+        "dominant_subnet": "OPERATIONAL_ZONE_A",
+        "branch_t": 301,
+        "agent_id": 0,
+        "fac_action": 11,
+        "fac_label": "Analyse(h=72,RESTRICTED_ZONE_A)",
+        "fac_type": "Analyse",
+        "alt_action": 203,
+        "alt_label": "BlockTraffic(CONTRACTOR_NETWORK->RESTRICTED_ZONE_A)",
+        "alt_type": "BlockTraffic",
+        "y_fac": -645.0,
+        "tcfe_realized": -79.0,
+        "abs_tcfe": 79.0,
+        "selection_tag": "top_negative"
+      },
+      "abs_block_ranges": [
+        [
+          302,
+          311
+        ],
+        [
+          312,
+          321
+        ],
+        [
+          322,
+          331
+        ],
+        [
+          332,
+          341
+        ],
+        [
+          342,
+          351
+        ]
+      ],
+      "r_sse": 9.03125,
+      "var_delta": 102.14074803149606,
+      "unc_curve": [
+        102.14074803149606,
+        74.78013392857143,
+        60.549107142857146,
+        41.94642857142858,
+        26.128348214285715,
+        0.0
+      ],
+      "icc": [
+        27.36061410292463,
+        14.231026785714285,
+        18.60267857142857,
+        15.818080357142861,
+        26.128348214285715
+      ],
+      "psi": [
+        2.419216139290876,
+        1.2583025201543518,
+        1.6448424755652682,
+        1.398629254030871,
+        2.3102596109586333
+      ],
+      "rel_shares": [
+        0.2678716832432804,
+        0.13932761468837113,
+        0.18212788656778056,
+        0.15486552293767428,
+        0.25580729256289364
+      ],
+      "thm42_error": 0.0,
+      "gini": 0.14321196269401515
+    }
+  ]
+}

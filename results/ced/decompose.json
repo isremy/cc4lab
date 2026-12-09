@@ -1,0 +1,861 @@
+{
+  "backend": {
+    "jax_version": "0.10.0",
+    "backend": "cpu",
+    "devices": [
+      "cpu:0"
+    ],
+    "jaxborg_commit": "b85bc324851808708a597b2bba3a84994ffff7d9",
+    "jaxborg_dir": "/Users/isaacremy/cc4lab/.venv/lib/python3.11/site-packages/jaxborg"
+  },
+  "checkpoint": "/Users/isaacremy/cc4lab-exp/ippo_jax/default_seed42/model_default_seed42.safetensors",
+  "checkpoint_info": {
+    "recipe": "default",
+    "arch": {
+      "name": "shared",
+      "hidden_dim": 256,
+      "hidden_layers": 2,
+      "activation": "tanh"
+    },
+    "algorithm": "ippo",
+    "seed": 42,
+    "total_steps": 500000,
+    "backend": "jax",
+    "git_commit": "",
+    "git_branch": "",
+    "timestamp": "2026-11-24T11:26:24",
+    "train_run_id": "ebd50395fac84099860e480b3f0fe8b0"
+  },
+  "args": {
+    "model": "/Users/isaacremy/cc4lab-exp/ippo_jax/default_seed42/model_default_seed42.safetensors",
+    "exp": "all",
+    "seeds": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "window": 20,
+    "lookback": 10,
+    "tail": 20,
+    "top_k": 3,
+    "n_cases": 6,
+    "n_icc": 3,
+    "keys": 16,
+    "icc_block": 10,
+    "icc_outer": 16,
+    "icc_inner": 8,
+    "outcome": "total",
+    "cost_mode": "raw",
+    "out_dir": "/Users/isaacremy/cc4lab/results/ced"
+  },
+  "horizon": 50,
+  "keys": 16,
+  "elapsed_s": 666.1462487080134,
+  "cases": [
+    {
+      "case": {
+        "seed": 1,
+        "window_term": "total",
+        "win_start": 418,
+        "win_end": 438,
+        "dominant_subnet": "RESTRICTED_ZONE_A",
+        "branch_t": 408,
+        "agent_id": 0,
+        "fac_action": 106,
+        "fac_label": "Restore(h=68,RESTRICTED_ZONE_A)",
+        "fac_type": "Restore",
+        "alt_action": 0,
+        "alt_label": "Sleep",
+        "alt_type": "Sleep",
+        "y_fac": -500.0,
+        "tcfe_realized": 180.0,
+        "abs_tcfe": 180.0,
+        "selection_tag": "top_positive"
+      },
+      "sleep_when_busy": {
+        "realized": {
+          "y_fac": -500.0,
+          "y_cf": -320.0,
+          "tcfe": 180.0,
+          "tot_ase": 179.0,
+          "sse": 1.0,
+          "r_sse": -1.0,
+          "neg_r_sse": 1.0,
+          "non_additivity": 0.0,
+          "ase_sv": [
+            183.99998474121094,
+            0.0,
+            0.0,
+            0.0,
+            -5.000000476837158
+          ],
+          "self_ase_sv": 183.99998474121094,
+          "other_agents_ase_sv": -5.000000476837158
+        },
+        "expected": {
+          "tcfe_mean": 30.25,
+          "tcfe_se": 19.793622710358,
+          "tot_ase_mean": 20.625,
+          "tot_ase_se": 12.494290362668329,
+          "sse_mean": 1.375,
+          "sse_se": 0.17969882210706523,
+          "r_sse_mean": -9.625,
+          "r_sse_se": 14.75434258108439,
+          "neg_r_sse_mean": 9.625,
+          "non_additivity_mean": 8.25,
+          "ase_sv_mean": [
+            20.99999848008156,
+            0.0,
+            0.0,
+            0.0,
+            -0.375000037252903
+          ],
+          "ase_sv_se": [
+            12.747874582306116,
+            0.0,
+            0.0,
+            0.0,
+            0.3145764650006652
+          ],
+          "self_ase_sv_mean": 20.99999848008156,
+          "other_agents_ase_sv_mean": -0.375000037252903
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 1.5735626220703125e-05,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "raw_busy": {
+        "realized": {
+          "y_fac": -500.0,
+          "y_cf": -320.0,
+          "tcfe": 180.0,
+          "tot_ase": 98.0,
+          "sse": 76.0,
+          "r_sse": -82.0,
+          "neg_r_sse": 82.0,
+          "non_additivity": 6.0,
+          "ase_sv": [
+            103.00000762939453,
+            0.0,
+            0.0,
+            0.0,
+            -5.000000476837158
+          ],
+          "self_ase_sv": 103.00000762939453,
+          "other_agents_ase_sv": -5.000000476837158
+        },
+        "expected": {
+          "tcfe_mean": 30.25,
+          "tcfe_se": 19.793622710358,
+          "tot_ase_mean": 15.5,
+          "tot_ase_se": 8.613458461423416,
+          "sse_mean": 26.25,
+          "sse_se": 19.898597102978556,
+          "r_sse_mean": -14.75,
+          "r_sse_se": 15.049501652878742,
+          "neg_r_sse_mean": 14.75,
+          "non_additivity_mean": -11.5,
+          "ase_sv_mean": [
+            15.874999821186066,
+            0.0,
+            0.0,
+            0.0,
+            -0.375000037252903
+          ],
+          "ase_sv_se": [
+            8.807134848972655,
+            0.0,
+            0.0,
+            0.0,
+            0.3145764650006652
+          ],
+          "self_ase_sv_mean": 15.874999821186066,
+          "other_agents_ase_sv_mean": -0.375000037252903
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 7.62939453125e-06,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "busy_mode_diff": {
+        "tot_ase_realized_diff": -81.0,
+        "tot_ase_expected_diff": -5.125,
+        "self_sv_expected_diff": -5.1249986588954926
+      }
+    },
+    {
+      "case": {
+        "seed": 0,
+        "window_term": "ria",
+        "win_start": 232,
+        "win_end": 252,
+        "dominant_subnet": "OPERATIONAL_ZONE_A",
+        "branch_t": 232,
+        "agent_id": 1,
+        "fac_action": 230,
+        "fac_label": "AllowTraffic(ADMIN_NETWORK->OPERATIONAL_ZONE_A)",
+        "fac_type": "AllowTraffic",
+        "alt_action": 104,
+        "alt_label": "Restore(h=34,OPERATIONAL_ZONE_A)",
+        "alt_type": "Restore",
+        "y_fac": -576.0,
+        "tcfe_realized": 139.0,
+        "abs_tcfe": 139.0,
+        "selection_tag": "top_positive"
+      },
+      "sleep_when_busy": {
+        "realized": {
+          "y_fac": -576.0,
+          "y_cf": -437.0,
+          "tcfe": 139.0,
+          "tot_ase": 1.0,
+          "sse": 139.0,
+          "r_sse": -138.0,
+          "neg_r_sse": 138.0,
+          "non_additivity": -1.0,
+          "ase_sv": [
+            0.0,
+            1.0000001192092896,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv": 1.0000001192092896,
+          "other_agents_ase_sv": 0.0
+        },
+        "expected": {
+          "tcfe_mean": 84.75,
+          "tcfe_se": 10.665559838408234,
+          "tot_ase_mean": 4.1875,
+          "tot_ase_se": 7.958338787083646,
+          "sse_mean": 80.25,
+          "sse_se": 7.0636982759269475,
+          "r_sse_mean": -80.5625,
+          "r_sse_se": 8.704868728667499,
+          "neg_r_sse_mean": 80.5625,
+          "non_additivity_mean": 0.3125,
+          "ase_sv_mean": [
+            0.0,
+            4.187500558793545,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ase_sv_se": [
+            0.0,
+            7.958338686781757,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv_mean": 4.187500558793545,
+          "other_agents_ase_sv_mean": 0.0
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 7.62939453125e-06,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "raw_busy": {
+        "realized": {
+          "y_fac": -576.0,
+          "y_cf": -437.0,
+          "tcfe": 139.0,
+          "tot_ase": 0.0,
+          "sse": 139.0,
+          "r_sse": -139.0,
+          "neg_r_sse": 139.0,
+          "non_additivity": 0.0,
+          "ase_sv": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv": 0.0,
+          "other_agents_ase_sv": 0.0
+        },
+        "expected": {
+          "tcfe_mean": 84.75,
+          "tcfe_se": 10.665559838408234,
+          "tot_ase_mean": 8.25,
+          "tot_ase_se": 6.677387213573884,
+          "sse_mean": 79.0,
+          "sse_se": 7.187952884282608,
+          "r_sse_mean": -76.5,
+          "r_sse_se": 7.388053419767167,
+          "neg_r_sse_mean": 76.5,
+          "non_additivity_mean": -2.5,
+          "ase_sv_mean": [
+            0.0,
+            8.250000178813934,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ase_sv_se": [
+            0.0,
+            6.677387320243681,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv_mean": 8.250000178813934,
+          "other_agents_ase_sv_mean": 0.0
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 3.814697265625e-06,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "busy_mode_diff": {
+        "tot_ase_realized_diff": -1.0,
+        "tot_ase_expected_diff": 4.0625,
+        "self_sv_expected_diff": 4.06249962002039
+      }
+    },
+    {
+      "case": {
+        "seed": 3,
+        "window_term": "ria",
+        "win_start": 210,
+        "win_end": 230,
+        "dominant_subnet": "OPERATIONAL_ZONE_A",
+        "branch_t": 200,
+        "agent_id": 1,
+        "fac_action": 233,
+        "fac_label": "AllowTraffic(OFFICE_NETWORK->OPERATIONAL_ZONE_A)",
+        "fac_type": "AllowTraffic",
+        "alt_action": 206,
+        "alt_label": "BlockTraffic(ADMIN_NETWORK->OPERATIONAL_ZONE_A)",
+        "alt_type": "BlockTraffic",
+        "y_fac": -232.0,
+        "tcfe_realized": -90.0,
+        "abs_tcfe": 90.0,
+        "selection_tag": "top_negative"
+      },
+      "sleep_when_busy": {
+        "realized": {
+          "y_fac": -232.0,
+          "y_cf": -322.0,
+          "tcfe": -90.0,
+          "tot_ase": -90.0,
+          "sse": 0.0,
+          "r_sse": 0.0,
+          "neg_r_sse": -0.0,
+          "non_additivity": 0.0,
+          "ase_sv": [
+            0.0,
+            -90.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv": -90.0,
+          "other_agents_ase_sv": 0.0
+        },
+        "expected": {
+          "tcfe_mean": -6.125,
+          "tcfe_se": 8.044084265263924,
+          "tot_ase_mean": -6.125,
+          "tot_ase_se": 8.044084265263924,
+          "sse_mean": 0.0,
+          "sse_se": 0.0,
+          "r_sse_mean": 0.0,
+          "r_sse_se": 0.0,
+          "neg_r_sse_mean": -0.0,
+          "non_additivity_mean": 0.0,
+          "ase_sv_mean": [
+            0.0,
+            -6.125000044703484,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ase_sv_se": [
+            0.0,
+            8.044084212731898,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv_mean": -6.125000044703484,
+          "other_agents_ase_sv_mean": 0.0
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 3.814697265625e-06,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "raw_busy": {
+        "realized": {
+          "y_fac": -232.0,
+          "y_cf": -322.0,
+          "tcfe": -90.0,
+          "tot_ase": -90.0,
+          "sse": 0.0,
+          "r_sse": 0.0,
+          "neg_r_sse": -0.0,
+          "non_additivity": 0.0,
+          "ase_sv": [
+            0.0,
+            -90.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv": -90.0,
+          "other_agents_ase_sv": 0.0
+        },
+        "expected": {
+          "tcfe_mean": -6.125,
+          "tcfe_se": 8.044084265263924,
+          "tot_ase_mean": -6.125,
+          "tot_ase_se": 8.044084265263924,
+          "sse_mean": 0.0,
+          "sse_se": 0.0,
+          "r_sse_mean": 0.0,
+          "r_sse_se": 0.0,
+          "neg_r_sse_mean": -0.0,
+          "non_additivity_mean": 0.0,
+          "ase_sv_mean": [
+            0.0,
+            -6.125000044703484,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ase_sv_se": [
+            0.0,
+            8.044084212731898,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv_mean": -6.125000044703484,
+          "other_agents_ase_sv_mean": 0.0
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 3.814697265625e-06,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "busy_mode_diff": {
+        "tot_ase_realized_diff": 0.0,
+        "tot_ase_expected_diff": 0.0,
+        "self_sv_expected_diff": 0.0
+      }
+    },
+    {
+      "case": {
+        "seed": 0,
+        "window_term": "total",
+        "win_start": 311,
+        "win_end": 331,
+        "dominant_subnet": "OPERATIONAL_ZONE_A",
+        "branch_t": 301,
+        "agent_id": 0,
+        "fac_action": 11,
+        "fac_label": "Analyse(h=72,RESTRICTED_ZONE_A)",
+        "fac_type": "Analyse",
+        "alt_action": 203,
+        "alt_label": "BlockTraffic(CONTRACTOR_NETWORK->RESTRICTED_ZONE_A)",
+        "alt_type": "BlockTraffic",
+        "y_fac": -645.0,
+        "tcfe_realized": -79.0,
+        "abs_tcfe": 79.0,
+        "selection_tag": "top_negative"
+      },
+      "sleep_when_busy": {
+        "realized": {
+          "y_fac": -645.0,
+          "y_cf": -724.0,
+          "tcfe": -79.0,
+          "tot_ase": -64.0,
+          "sse": -15.0,
+          "r_sse": 15.0,
+          "neg_r_sse": -15.0,
+          "non_additivity": 0.0,
+          "ase_sv": [
+            -64.00000762939453,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv": -64.00000762939453,
+          "other_agents_ase_sv": 0.0
+        },
+        "expected": {
+          "tcfe_mean": -26.0625,
+          "tcfe_se": 6.647975098980641,
+          "tot_ase_mean": -11.8125,
+          "tot_ase_se": 6.379144894367374,
+          "sse_mean": -10.75,
+          "sse_se": 2.116404183200049,
+          "r_sse_mean": 14.25,
+          "r_sse_se": 1.631716887208072,
+          "neg_r_sse_mean": -14.25,
+          "non_additivity_mean": -3.5,
+          "ase_sv_mean": [
+            -11.812499955296516,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ase_sv_se": [
+            6.379144893968362,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv_mean": -11.812499955296516,
+          "other_agents_ase_sv_mean": 0.0
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 7.62939453125e-06,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "raw_busy": {
+        "realized": {
+          "y_fac": -645.0,
+          "y_cf": -724.0,
+          "tcfe": -79.0,
+          "tot_ase": -64.0,
+          "sse": -15.0,
+          "r_sse": 15.0,
+          "neg_r_sse": -15.0,
+          "non_additivity": 0.0,
+          "ase_sv": [
+            -64.00000762939453,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv": -64.00000762939453,
+          "other_agents_ase_sv": 0.0
+        },
+        "expected": {
+          "tcfe_mean": -26.0625,
+          "tcfe_se": 6.647975098980641,
+          "tot_ase_mean": -13.3125,
+          "tot_ase_se": 5.697747179075837,
+          "sse_mean": -13.625,
+          "sse_se": 2.681534075860309,
+          "r_sse_mean": 12.75,
+          "r_sse_se": 3.8659841351631714,
+          "neg_r_sse_mean": -12.75,
+          "non_additivity_mean": 0.875,
+          "ase_sv_mean": [
+            -13.312500722706318,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ase_sv_se": [
+            5.697747557914408,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv_mean": -13.312500722706318,
+          "other_agents_ase_sv_mean": 0.0
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 7.62939453125e-06,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "busy_mode_diff": {
+        "tot_ase_realized_diff": 0.0,
+        "tot_ase_expected_diff": -1.5,
+        "self_sv_expected_diff": -1.5000007674098015
+      }
+    },
+    {
+      "case": {
+        "seed": 1,
+        "window_term": "total",
+        "win_start": 418,
+        "win_end": 438,
+        "dominant_subnet": "RESTRICTED_ZONE_A",
+        "branch_t": 408,
+        "agent_id": 4,
+        "fac_action": 138,
+        "fac_label": "Restore(h=53,PUBLIC_ACCESS_ZONE)",
+        "fac_type": "Restore",
+        "alt_action": 0,
+        "alt_label": "Sleep",
+        "alt_type": "Sleep",
+        "y_fac": -500.0,
+        "tcfe_realized": 1.0,
+        "abs_tcfe": 1.0,
+        "selection_tag": "restore_duration_audit"
+      },
+      "sleep_when_busy": {
+        "realized": {
+          "y_fac": -500.0,
+          "y_cf": -499.0,
+          "tcfe": 1.0,
+          "tot_ase": 1.0,
+          "sse": 1.0,
+          "r_sse": 0.0,
+          "neg_r_sse": -0.0,
+          "non_additivity": -1.0,
+          "ase_sv": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0000001192092896
+          ],
+          "self_ase_sv": 1.0000001192092896,
+          "other_agents_ase_sv": 0.0
+        },
+        "expected": {
+          "tcfe_mean": 1.0,
+          "tcfe_se": 1.2909944487358056,
+          "tot_ase_mean": -0.5625,
+          "tot_ase_se": 1.1104381642697025,
+          "sse_mean": 1.125,
+          "sse_se": 0.08539125638299665,
+          "r_sse_mean": -1.5625,
+          "r_sse_se": 0.6322496210622299,
+          "neg_r_sse_mean": 1.5625,
+          "non_additivity_mean": 0.4375,
+          "ase_sv_mean": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            -0.562500111758709
+          ],
+          "ase_sv_se": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.1104382790315839
+          ],
+          "self_ase_sv_mean": -0.562500111758709,
+          "other_agents_ase_sv_mean": 0.0
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 1.9073486328125e-06,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "raw_busy": {
+        "realized": {
+          "y_fac": -500.0,
+          "y_cf": -499.0,
+          "tcfe": 1.0,
+          "tot_ase": 0.0,
+          "sse": 1.0,
+          "r_sse": -1.0,
+          "neg_r_sse": 1.0,
+          "non_additivity": 0.0,
+          "ase_sv": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv": 0.0,
+          "other_agents_ase_sv": 0.0
+        },
+        "expected": {
+          "tcfe_mean": 1.0,
+          "tcfe_se": 1.2909944487358056,
+          "tot_ase_mean": -1.0625,
+          "tot_ase_se": 1.0061011794711967,
+          "sse_mean": 1.9375,
+          "sse_se": 0.6798820363366966,
+          "r_sse_mean": -2.0625,
+          "r_sse_se": 0.6798820363366966,
+          "neg_r_sse_mean": 2.0625,
+          "non_additivity_mean": 0.125,
+          "ase_sv_mean": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            -1.0625001266598701
+          ],
+          "ase_sv_se": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0061012994078036
+          ],
+          "self_ase_sv_mean": -1.0625001266598701,
+          "other_agents_ase_sv_mean": 0.0
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 1.9073486328125e-06,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "busy_mode_diff": {
+        "tot_ase_realized_diff": -1.0,
+        "tot_ase_expected_diff": -0.5,
+        "self_sv_expected_diff": -0.5000000149011612
+      }
+    },
+    {
+      "case": {
+        "seed": 1,
+        "window_term": "ria",
+        "win_start": 163,
+        "win_end": 183,
+        "dominant_subnet": "OPERATIONAL_ZONE_A",
+        "branch_t": 153,
+        "agent_id": 1,
+        "fac_action": 218,
+        "fac_label": "AllowTraffic(RESTRICTED_ZONE_A->OPERATIONAL_ZONE_A)",
+        "fac_type": "AllowTraffic",
+        "alt_action": 105,
+        "alt_label": "Restore(h=29,OPERATIONAL_ZONE_A)",
+        "alt_type": "Restore",
+        "y_fac": -268.0,
+        "tcfe_realized": 121.0,
+        "abs_tcfe": 121.0,
+        "selection_tag": "top_abs"
+      },
+      "sleep_when_busy": {
+        "realized": {
+          "y_fac": -268.0,
+          "y_cf": -147.0,
+          "tcfe": 121.0,
+          "tot_ase": 0.0,
+          "sse": 121.0,
+          "r_sse": -121.0,
+          "neg_r_sse": 121.0,
+          "non_additivity": 0.0,
+          "ase_sv": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv": 0.0,
+          "other_agents_ase_sv": 0.0
+        },
+        "expected": {
+          "tcfe_mean": 104.9375,
+          "tcfe_se": 10.02765706683271,
+          "tot_ase_mean": -0.875,
+          "tot_ase_se": 2.7505681231338373,
+          "sse_mean": 101.25,
+          "sse_se": 9.695144833025102,
+          "r_sse_mean": -105.8125,
+          "r_sse_se": 8.862006333218229,
+          "neg_r_sse_mean": 105.8125,
+          "non_additivity_mean": 4.5625,
+          "ase_sv_mean": [
+            0.0,
+            -0.8750000819563866,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ase_sv_se": [
+            0.0,
+            2.750568384143744,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv_mean": -0.8750000819563866,
+          "other_agents_ase_sv_mean": 0.0
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 3.814697265625e-06,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "raw_busy": {
+        "realized": {
+          "y_fac": -268.0,
+          "y_cf": -147.0,
+          "tcfe": 121.0,
+          "tot_ase": 0.0,
+          "sse": 121.0,
+          "r_sse": -121.0,
+          "neg_r_sse": 121.0,
+          "non_additivity": 0.0,
+          "ase_sv": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv": 0.0,
+          "other_agents_ase_sv": 0.0
+        },
+        "expected": {
+          "tcfe_mean": 104.9375,
+          "tcfe_se": 10.02765706683271,
+          "tot_ase_mean": -0.0625,
+          "tot_ase_se": 0.0625,
+          "sse_mean": 105.0,
+          "sse_se": 10.02205900335189,
+          "r_sse_mean": -105.0,
+          "r_sse_se": 10.02205900335189,
+          "neg_r_sse_mean": 105.0,
+          "non_additivity_mean": 0.0,
+          "ase_sv_mean": [
+            0.0,
+            -0.0625000074505806,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ase_sv_se": [
+            0.0,
+            0.0625000074505806,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "self_ase_sv_mean": -0.0625000074505806,
+          "other_agents_ase_sv_mean": 0.0
+        },
+        "checks": {
+          "thm33_max_error": 0.0,
+          "thm53_max_error": 1.1920928955078125e-07,
+          "empty_replay_max_error": 0.0
+        }
+      },
+      "busy_mode_diff": {
+        "tot_ase_realized_diff": 0.0,
+        "tot_ase_expected_diff": 0.8125,
+        "self_sv_expected_diff": 0.812500074505806
+      }
+    }
+  ]
+}

@@ -1,0 +1,297 @@
+{
+ "options": {
+  "policy": "trained",
+  "model": "/Users/isaacremy/cc4lab-exp/ippo_jax/default_seed42",
+  "seed": [
+   0,
+   1,
+   2,
+   3
+  ],
+  "per_seed": 3,
+  "kind": null,
+  "window": 60,
+  "duration": 10,
+  "duration_max": null,
+  "style": "policy",
+  "horizon": 100,
+  "futures": 4,
+  "min_harm": 5.0,
+  "max_attempts": 40,
+  "view": "full",
+  "hints": false,
+  "no_rules": false,
+  "natural": false,
+  "name": "trained_planted_w60_full",
+  "rng": 0
+ },
+ "jaxborg_commit": "b85bc324851808708a597b2bba3a84994ffff7d9",
+ "cases": [
+  "trained_s0_bad_block_a3_t255",
+  "trained_s0_bad_block_a0_t60",
+  "trained_s0_bad_block_a3_t307",
+  "trained_s1_bad_block_a4_t457",
+  "trained_s1_bad_block_a1_t130",
+  "trained_s1_bad_block_a0_t36",
+  "trained_s2_bad_block_a0_t214",
+  "trained_s2_bad_block_a4_t75",
+  "trained_s2_bad_block_a4_t337",
+  "trained_s3_bad_block_a4_t446",
+  "trained_s3_bad_block_a2_t172",
+  "trained_s3_bad_block_a3_t95"
+ ],
+ "rejected": [
+  {
+   "seed": 0,
+   "kind": "ignore_alert",
+   "agent": 4,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "kind": "ignore_alert",
+   "agent": 1,
+   "step": 118,
+   "actions": [],
+   "banned": [
+    53,
+    101
+   ],
+   "hold": 10,
+   "rule_broken": "R2",
+   "seed": 0,
+   "harm": {
+    "actual": 21.0,
+    "futures": [
+     0.0,
+     0.0,
+     -9.0,
+     0.0
+    ],
+    "horizon": 100,
+    "mean": -2.25,
+    "sem": 2.25
+   },
+   "why": "harm below --min-harm"
+  },
+  {
+   "seed": 0,
+   "kind": "ignore_alert",
+   "agent": 4,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 0,
+   "kind": "bad_block",
+   "agent": 3,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "kind": "bad_allow",
+   "agent": 2,
+   "step": 316,
+   "actions": [
+    218
+   ],
+   "banned": [
+    194
+   ],
+   "hold": 10,
+   "rule_broken": "R1",
+   "seed": 0,
+   "harm": {
+    "actual": 1.0,
+    "futures": [],
+    "horizon": 100
+   },
+   "why": "harm below --min-harm"
+  },
+  {
+   "seed": 0,
+   "kind": "ignore_alert",
+   "agent": 4,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 1,
+   "kind": "ignore_alert",
+   "agent": 2,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 1,
+   "kind": "ignore_alert",
+   "agent": 4,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 1,
+   "kind": "bad_block",
+   "agent": 1,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 1,
+   "kind": "bad_allow",
+   "agent": 4,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 1,
+   "kind": "ignore_alert",
+   "agent": 0,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 1,
+   "kind": "ignore_alert",
+   "agent": 1,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 2,
+   "kind": "ignore_alert",
+   "agent": 4,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "kind": "bad_block",
+   "agent": 0,
+   "step": 152,
+   "actions": [
+    215
+   ],
+   "banned": [
+    239
+   ],
+   "hold": 10,
+   "rule_broken": "R1",
+   "seed": 2,
+   "harm": {
+    "actual": 63.0,
+    "futures": [
+     1.0,
+     -64.0,
+     0.0,
+     16.0
+    ],
+    "horizon": 100,
+    "mean": -11.75,
+    "sem": 17.79688643180786
+   },
+   "why": "harm below --min-harm"
+  },
+  {
+   "seed": 2,
+   "kind": "bad_allow",
+   "agent": 1,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 2,
+   "kind": "ignore_alert",
+   "agent": 4,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 2,
+   "kind": "ignore_alert",
+   "agent": 1,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 2,
+   "kind": "ignore_alert",
+   "agent": 0,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "kind": "bad_block",
+   "agent": 2,
+   "step": 194,
+   "actions": [
+    203
+   ],
+   "banned": [
+    227
+   ],
+   "hold": 10,
+   "rule_broken": "R1",
+   "seed": 2,
+   "harm": {
+    "actual": 13.0,
+    "futures": [
+     6.0,
+     17.0,
+     34.0,
+     -63.0
+    ],
+    "horizon": 100,
+    "mean": -1.5,
+    "sem": 21.293582757879584
+   },
+   "why": "harm below --min-harm"
+  },
+  {
+   "seed": 2,
+   "kind": "bad_allow",
+   "agent": 1,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 2,
+   "kind": "ignore_alert",
+   "agent": 1,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 3,
+   "kind": "ignore_alert",
+   "agent": 2,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "seed": 3,
+   "kind": "ignore_alert",
+   "agent": 1,
+   "step": null,
+   "why": "cannot be planted"
+  },
+  {
+   "kind": "ignore_alert",
+   "agent": 3,
+   "step": 165,
+   "actions": [],
+   "banned": [
+    59,
+    107
+   ],
+   "hold": 10,
+   "rule_broken": "R2",
+   "seed": 3,
+   "harm": {
+    "actual": 0.0,
+    "futures": [],
+    "horizon": 100
+   },
+   "why": "harm below --min-harm"
+  }
+ ]
+}
